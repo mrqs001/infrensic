@@ -1,0 +1,1358 @@
+[
+  {
+    "name": "geo-route-avg",
+    "why": "a geo panel of an ordinary route with an average: the page draws no place",
+    "panel": {
+      "id": "geo-route-avg",
+      "type": "geo",
+      "title": "geo-route-avg",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "log-stats",
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "avg:attr.ms"
+          ],
+          "where": [
+            "attr.case=geo-route-avg"
+          ]
+        }
+      ],
+      "options": {
+        "by": "country"
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": null,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000
+        ],
+        "aggs": [
+          "avg:attr.ms"
+        ],
+        "groups": [
+          {
+            "by": {
+              "attr.route": "/api/orders"
+            },
+            "values": {
+              "avg:attr.ms": 12.5
+            },
+            "left_out": {}
+          }
+        ],
+        "truncated": false,
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "refused",
+    "words": "a map is shaded by its lines' count",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "geo-country-by-route",
+    "why": "counted, and grouped by a route, not a country: no place",
+    "panel": {
+      "id": "geo-country-by-route",
+      "type": "geo",
+      "title": "geo-country-by-route",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "log-stats",
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "count"
+          ],
+          "where": [
+            "attr.case=geo-country-by-route"
+          ]
+        }
+      ],
+      "options": {
+        "by": "country"
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": null,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000
+        ],
+        "aggs": [
+          "count"
+        ],
+        "groups": [
+          {
+            "by": {
+              "attr.route": "/api/orders"
+            },
+            "values": {
+              "count": 9
+            },
+            "left_out": {}
+          }
+        ],
+        "truncated": false,
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "refused",
+    "words": "a map by country reads groups by attr.geo.country.iso_code",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "geo-countries",
+    "why": "countries counted: each one with a code is a place drawn; one with none is counted apart",
+    "panel": {
+      "id": "geo-countries",
+      "type": "geo",
+      "title": "geo-countries",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "log-stats",
+          "by": [
+            "attr.geo.country.iso_code"
+          ],
+          "agg": [
+            "count"
+          ],
+          "where": [
+            "attr.case=geo-countries"
+          ],
+          "sort": "count:desc",
+          "limit": 250
+        }
+      ],
+      "options": {
+        "by": "country"
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": null,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000
+        ],
+        "aggs": [
+          "count"
+        ],
+        "groups": [
+          {
+            "by": {
+              "attr.geo.country.iso_code": "PT"
+            },
+            "values": {
+              "count": 5
+            },
+            "left_out": {}
+          },
+          {
+            "by": {
+              "attr.geo.country.iso_code": "FR"
+            },
+            "values": {
+              "count": 3
+            },
+            "left_out": {}
+          },
+          {
+            "by": {
+              "attr.geo.country.iso_code": ""
+            },
+            "values": {
+              "count": 2
+            },
+            "left_out": {}
+          }
+        ],
+        "truncated": false,
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "answered",
+    "words": "2 places: PT 5, FR 3; 2 lines from places not known",
+    "page": {
+      "values": 2
+    }
+  },
+  {
+    "name": "geo-city-unplaced",
+    "why": "a city with no coordinates is listed, and not drawn",
+    "panel": {
+      "id": "geo-city-unplaced",
+      "type": "geo",
+      "title": "geo-city-unplaced",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "log-stats",
+          "by": [
+            "attr.geo.city_name"
+          ],
+          "agg": [
+            "count"
+          ],
+          "where": [
+            "attr.case=geo-city-unplaced"
+          ],
+          "sort": "count:desc"
+        }
+      ],
+      "options": {
+        "by": "city"
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": null,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000
+        ],
+        "aggs": [
+          "count"
+        ],
+        "groups": [
+          {
+            "by": {
+              "attr.geo.city_name": "Lisbon"
+            },
+            "values": {
+              "count": 4
+            },
+            "left_out": {}
+          }
+        ],
+        "truncated": false,
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "empty",
+    "words": "no place",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "heatmap-two-queries",
+    "why": "two bucket queries are not one heatmap",
+    "panel": {
+      "id": "heatmap-two-queries",
+      "type": "heatmap",
+      "title": "heatmap-two-queries",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "heatmap-two-queries-a",
+          "fn": "bucket_rate"
+        },
+        {
+          "id": "b",
+          "kind": "app-series",
+          "name": "heatmap-two-queries-b",
+          "fn": "bucket_rate"
+        }
+      ],
+      "options": {
+        "unit": "s"
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {
+              "le": "0.1"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "labels": {
+              "le": "+Inf"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      },
+      "b": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {
+              "le": "0.1"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "labels": {
+              "le": "+Inf"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "refused",
+    "words": "This panel has 2 queries: a heatmap draws one.",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "heatmap-two-groups",
+    "why": "buckets of two routes are two groups: a heatmap draws one",
+    "panel": {
+      "id": "heatmap-two-groups",
+      "type": "heatmap",
+      "title": "heatmap-two-groups",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "heatmap-two-groups",
+          "fn": "bucket_rate",
+          "by": [
+            "label.route"
+          ]
+        }
+      ],
+      "options": {
+        "unit": "s"
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {
+              "le": "0.1",
+              "label.route": "/a"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "labels": {
+              "le": "+Inf",
+              "label.route": "/a"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "labels": {
+              "le": "0.1",
+              "label.route": "/b"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "labels": {
+              "le": "+Inf",
+              "label.route": "/b"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "refused",
+    "words": "This answer has 2 groups: a heatmap draws one.",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "heatmap-one",
+    "why": "one bucket query: each cell with a value is drawn",
+    "panel": {
+      "id": "heatmap-one",
+      "type": "heatmap",
+      "title": "heatmap-one",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "heatmap-one",
+          "fn": "bucket_rate"
+        }
+      ],
+      "options": {
+        "unit": "s"
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {
+              "le": "0.1"
+            },
+            "values": [
+              1,
+              2,
+              null
+            ]
+          },
+          {
+            "labels": {
+              "le": "+Inf"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "answered",
+    "words": "2 buckets over the range, 5 cells with a value",
+    "page": {
+      "values": 5
+    }
+  },
+  {
+    "name": "bars-ambiguous",
+    "why": "two aggregates and no sort: the page names none, and draws no bar",
+    "panel": {
+      "id": "bars-ambiguous",
+      "type": "bars",
+      "title": "bars-ambiguous",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "log-stats",
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "count",
+            "avg:attr.ms"
+          ],
+          "where": [
+            "attr.case=bars-ambiguous"
+          ]
+        }
+      ],
+      "options": {}
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": null,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000
+        ],
+        "aggs": [
+          "count",
+          "avg:attr.ms"
+        ],
+        "groups": [
+          {
+            "by": {
+              "attr.route": "/a"
+            },
+            "values": {
+              "count": 9,
+              "avg:attr.ms": 40
+            },
+            "left_out": {}
+          },
+          {
+            "by": {
+              "attr.route": "/b"
+            },
+            "values": {
+              "count": 3,
+              "avg:attr.ms": 80
+            },
+            "left_out": {}
+          }
+        ],
+        "truncated": false,
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "refused",
+    "words": "name the aggregate the bars read: give the query a sort by one of count, avg:attr.ms",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "bars-sorted",
+    "why": "the aggregate its sort names",
+    "panel": {
+      "id": "bars-sorted",
+      "type": "bars",
+      "title": "bars-sorted",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "log-stats",
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "count",
+            "avg:attr.ms"
+          ],
+          "where": [
+            "attr.case=bars-sorted"
+          ],
+          "sort": "avg:attr.ms:desc"
+        }
+      ],
+      "options": {
+        "unit": "ms"
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": null,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000
+        ],
+        "aggs": [
+          "count",
+          "avg:attr.ms"
+        ],
+        "groups": [
+          {
+            "by": {
+              "attr.route": "/b"
+            },
+            "values": {
+              "count": 3,
+              "avg:attr.ms": 80
+            },
+            "left_out": {}
+          },
+          {
+            "by": {
+              "attr.route": "/a"
+            },
+            "values": {
+              "count": 9,
+              "avg:attr.ms": 40
+            },
+            "left_out": {}
+          }
+        ],
+        "truncated": false,
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "answered",
+    "words": "2 bars: attr.route=/b 80 ms, attr.route=/a 40 ms",
+    "page": {
+      "values": 2
+    }
+  },
+  {
+    "name": "bars-two-queries",
+    "why": "bars of two queries of one basis are one ranking, cut at the panel's limit",
+    "panel": {
+      "id": "bars-two-queries",
+      "type": "bars",
+      "title": "bars-two-queries",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "bars-two-queries-a",
+          "fn": "rate",
+          "by": [
+            "label.route"
+          ]
+        },
+        {
+          "id": "b",
+          "kind": "app-series",
+          "name": "bars-two-queries-b",
+          "fn": "rate",
+          "by": [
+            "label.route"
+          ]
+        }
+      ],
+      "options": {
+        "limit": 3
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {
+              "label.route": "/a"
+            },
+            "values": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "labels": {
+              "label.route": "/b"
+            },
+            "values": [
+              1,
+              1,
+              1
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      },
+      "b": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {
+              "label.route": "/c"
+            },
+            "values": [
+              2,
+              2,
+              2
+            ]
+          },
+          {
+            "labels": {
+              "label.route": "/d"
+            },
+            "values": [
+              0,
+              0,
+              null
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "answered",
+    "words": "3 bars: label.route=/a 3, label.route=/c 2, label.route=/b 1",
+    "page": {
+      "values": 3
+    }
+  },
+  {
+    "name": "timeseries-a-line-empty",
+    "why": "a line asked for that came back with no value in the range is said, and the panel is not whole: the page draws nothing of it",
+    "panel": {
+      "id": "timeseries-a-line-empty",
+      "type": "timeseries",
+      "title": "timeseries-a-line-empty",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "timeseries-a-line-empty-a",
+          "fn": "rate"
+        },
+        {
+          "id": "b",
+          "kind": "app-series",
+          "name": "timeseries-a-line-empty-b",
+          "fn": "rate"
+        }
+      ],
+      "options": {}
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {},
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      },
+      "b": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {},
+            "values": [
+              null,
+              null,
+              null
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "partial",
+    "words": "query b: its line has no value in the range",
+    "page": {
+      "values": 2
+    }
+  },
+  {
+    "name": "timeseries-no-line",
+    "why": "an entry whose answer holds no line, such as failures where none happened, is said, and the rest is drawn",
+    "panel": {
+      "id": "timeseries-no-line",
+      "type": "timeseries",
+      "title": "timeseries-no-line",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "timeseries-no-line-a",
+          "fn": "rate"
+        },
+        {
+          "id": "b",
+          "kind": "app-series",
+          "name": "timeseries-no-line-b",
+          "fn": "rate"
+        }
+      ],
+      "options": {
+        "series": [
+          {
+            "query": "a",
+            "label": "answered"
+          },
+          {
+            "query": "b",
+            "label": "failed"
+          }
+        ]
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {},
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      },
+      "b": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "answered",
+    "words": "query b: nothing it names came back in the range",
+    "page": {
+      "values": 1
+    }
+  },
+  {
+    "name": "timeseries-every-line",
+    "why": "every line asked for drawn",
+    "panel": {
+      "id": "timeseries-every-line",
+      "type": "timeseries",
+      "title": "timeseries-every-line",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "timeseries-every-line-a",
+          "fn": "rate"
+        },
+        {
+          "id": "b",
+          "kind": "app-series",
+          "name": "timeseries-every-line-b",
+          "fn": "rate"
+        }
+      ],
+      "options": {}
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {},
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      },
+      "b": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {},
+            "values": [
+              4,
+              5,
+              6
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "answered",
+    "words": "2 lines; at V: a 3, b 6",
+    "page": {
+      "values": 2
+    }
+  },
+  {
+    "name": "health-no-tiles",
+    "why": "a health panel of no tiles draws nothing",
+    "panel": {
+      "id": "health-no-tiles",
+      "type": "health",
+      "title": "health-no-tiles",
+      "queries": [],
+      "options": {
+        "tiles": []
+      }
+    },
+    "answers": {},
+    "v": 1120000000000,
+    "verify": "empty",
+    "words": "the panel has no tiles",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "health-a-tile",
+    "why": "a tile known by its figure",
+    "panel": {
+      "id": "health-a-tile",
+      "type": "health",
+      "title": "health-a-tile",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "health-a-tile",
+          "fn": "rate"
+        }
+      ],
+      "options": {
+        "tiles": [
+          {
+            "part": "web",
+            "figures": [
+              {
+                "value": {
+                  "query": "a"
+                },
+                "unit": "req/s"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {},
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "answered",
+    "words": "tiles: web fine",
+    "page": {
+      "values": 1
+    }
+  },
+  {
+    "name": "drawing-no-parts",
+    "why": "a living drawing of no parts draws no value",
+    "panel": {
+      "id": "drawing-no-parts",
+      "type": "living-drawing",
+      "title": "drawing-no-parts",
+      "queries": [],
+      "options": {
+        "parts": [],
+        "edges": []
+      }
+    },
+    "answers": {},
+    "v": 1120000000000,
+    "verify": "empty",
+    "words": "draws its parts, with no figure",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "drawing-parts-no-figures",
+    "why": "parts with no figures are drawn as boxes: no value is drawn",
+    "panel": {
+      "id": "drawing-parts-no-figures",
+      "type": "living-drawing",
+      "title": "drawing-parts-no-figures",
+      "queries": [],
+      "options": {
+        "parts": [
+          {
+            "part": "web",
+            "x": 0,
+            "y": 0,
+            "figures": [],
+            "opens": []
+          },
+          {
+            "part": "store",
+            "x": 300,
+            "y": 0,
+            "figures": [],
+            "opens": []
+          }
+        ],
+        "edges": []
+      }
+    },
+    "answers": {},
+    "v": 1120000000000,
+    "verify": "empty",
+    "words": "draws its parts, with no figure",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "drawing-figure-no-value",
+    "why": "a part whose one figure has no value draws none",
+    "panel": {
+      "id": "drawing-figure-no-value",
+      "type": "living-drawing",
+      "title": "drawing-figure-no-value",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "drawing-figure-no-value",
+          "fn": "rate"
+        }
+      ],
+      "options": {
+        "parts": [
+          {
+            "part": "web",
+            "x": 0,
+            "y": 0,
+            "figures": [
+              {
+                "value": {
+                  "query": "a"
+                },
+                "unit": "req/s"
+              }
+            ],
+            "opens": []
+          }
+        ],
+        "edges": []
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {},
+            "values": [
+              null,
+              null,
+              null
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "empty",
+    "words": "web",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "drawing-edge-no-rate",
+    "why": "an edge with no rate is a line, not a value",
+    "panel": {
+      "id": "drawing-edge-no-rate",
+      "type": "living-drawing",
+      "title": "drawing-edge-no-rate",
+      "queries": [],
+      "options": {
+        "parts": [
+          {
+            "part": "web",
+            "x": 0,
+            "y": 0,
+            "figures": [],
+            "opens": []
+          },
+          {
+            "part": "store",
+            "x": 300,
+            "y": 0,
+            "figures": [],
+            "opens": []
+          }
+        ],
+        "edges": [
+          {
+            "from_part": "web",
+            "to_part": "store"
+          }
+        ]
+      }
+    },
+    "answers": {},
+    "v": 1120000000000,
+    "verify": "empty",
+    "words": "draws its parts, with no figure",
+    "page": {
+      "values": 0
+    }
+  },
+  {
+    "name": "drawing-edge-rate",
+    "why": "an edge's rate with a value is drawn, though no part has a figure",
+    "panel": {
+      "id": "drawing-edge-rate",
+      "type": "living-drawing",
+      "title": "drawing-edge-rate",
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "drawing-edge-rate",
+          "fn": "rate"
+        }
+      ],
+      "options": {
+        "parts": [
+          {
+            "part": "web",
+            "x": 0,
+            "y": 0,
+            "figures": [],
+            "opens": []
+          },
+          {
+            "part": "store",
+            "x": 300,
+            "y": 0,
+            "figures": [],
+            "opens": []
+          }
+        ],
+        "edges": [
+          {
+            "from_part": "web",
+            "to_part": "store",
+            "rate": {
+              "value": {
+                "query": "a"
+              },
+              "unit": "req/s"
+            }
+          }
+        ]
+      }
+    },
+    "answers": {
+      "a": {
+        "k": 7,
+        "from": 1000000000000,
+        "to": 1120000000000,
+        "step_s": 60,
+        "available_from": 1000000000000,
+        "steps": [
+          1000000000000,
+          1060000000000,
+          1120000000000
+        ],
+        "series": [
+          {
+            "labels": {},
+            "values": [
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "refused": [],
+        "ties": []
+      }
+    },
+    "v": 1120000000000,
+    "verify": "answered",
+    "words": "web>store",
+    "page": {
+      "values": 1
+    }
+  }
+]

@@ -1,0 +1,1829 @@
+/* The page on theme.css's tokens: a dark ground with depth, and Tide's band. Explore's views are
+   ruled; its tiles, like a board's panels, sit above the ground. Text is in the ink colours only;
+   series colours are on marks alone. */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  z-index: 50;
+  background: var(--raised);
+  color: var(--ink);
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--rule);
+}
+
+.skip:focus {
+  top: 0.5rem;
+}
+
+/* ---- The shell. ---- */
+
+.page {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100vh;
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem 1.1rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 1.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.topbar h1 {
+  margin: 0 0.5rem 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.search {
+  position: relative;
+  flex: 0 1 26rem;
+  display: flex;
+  align-items: center;
+}
+
+.search input {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.35rem 2rem 0.35rem 0.6rem;
+}
+
+.search input::placeholder {
+  color: var(--ink-3);
+}
+
+.search kbd {
+  position: absolute;
+  right: 0.5rem;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0 0.35rem;
+  pointer-events: none;
+}
+
+.found {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--raised);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.found li {
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+}
+
+.found li[aria-selected="true"] {
+  background: var(--rule);
+}
+
+.found .found-detail {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.found.none {
+  padding: 0.5rem 0.7rem;
+  color: var(--ink-2);
+}
+
+.range {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.range button,
+.follow {
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: 4px;
+  padding: 0.2rem 0.6rem;
+  cursor: pointer;
+}
+
+.range button[aria-pressed="true"] {
+  border-color: var(--ink-3);
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.follow::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-3);
+  vertical-align: 0;
+}
+
+.follow[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+.follow[aria-pressed="true"]::before {
+  background: var(--s3);
+  border-color: var(--s3);
+}
+
+.shown-range,
+.shown-k,
+.hosts-summary {
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Tide's band: busy CPU over the range, V, and the K rail. */
+.band {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-areas: "figure track" "controls controls";
+  gap: 0.35rem 1.25rem;
+  padding: 0.7rem 1.25rem 0.55rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--rule);
+}
+
+.band-figure {
+  grid-area: figure;
+  align-self: start;
+}
+
+.band-figure strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.2;
+  font-variant-numeric: proportional-nums;
+}
+
+.band-figure span {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.band-track {
+  grid-area: track;
+  position: relative;
+  min-width: 0;
+}
+
+.band-plot {
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.band-ground {
+  fill: transparent;
+}
+
+.band-area {
+  fill: var(--s1);
+  fill-opacity: 0.16;
+}
+
+.band-line {
+  fill: none;
+  stroke: var(--s1);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.band-short .hatch,
+.band-short {
+  stroke: var(--unseen);
+}
+
+.band-short {
+  stroke-width: 0;
+}
+
+.band-interval {
+  fill: var(--ink);
+  fill-opacity: 0.07;
+}
+
+.band-v {
+  stroke: var(--v);
+  stroke-width: 2;
+}
+
+.band-axis {
+  position: relative;
+  height: 18px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.band-axis span {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.band-axis .band-v-label {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--panel);
+  padding: 0 0.3rem;
+}
+
+.band-axis .band-v-label.at-end,
+.band-axis span.at-end {
+  transform: translateX(-100%);
+}
+
+.band-axis span.at-start {
+  transform: none;
+}
+
+.band-controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 2rem;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.band-v-controls,
+.band-k {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.band-v-controls .label,
+.band-k label {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.band .when {
+  color: var(--ink);
+  min-width: 15rem;
+}
+
+.band-k input[type="range"] {
+  width: 11rem;
+  accent-color: var(--ink-3);
+}
+
+.band-controls button,
+.band-controls input[type="text"],
+.band-controls input[type="datetime-local"],
+.filters input[type="text"],
+.filters button,
+.options select {
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0.1rem 0.5rem;
+  color: var(--ink);
+}
+
+.band-controls input[type="text"] {
+  width: 9rem;
+}
+
+.band-controls button {
+  cursor: pointer;
+}
+
+.band-controls button:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.loading {
+  color: var(--ink);
+}
+
+.loading::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--s1);
+}
+
+.nav {
+  grid-column: 1;
+  border-right: 1px solid var(--rule);
+  overflow: auto;
+}
+
+.nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0.75rem 0;
+}
+
+.nav a {
+  display: block;
+  padding: 0.35rem 1.25rem;
+  color: var(--ink-2);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+}
+
+.nav a:hover {
+  color: var(--ink);
+}
+
+.nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+  border-left-color: var(--s1);
+}
+
+main.view {
+  grid-column: 2;
+  min-height: 0;
+  overflow: auto;
+}
+
+main.view:focus {
+  outline: none;
+}
+
+main.with-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(34rem, 42vw);
+  overflow: hidden;
+}
+
+.view-body {
+  min-width: 0;
+  overflow: auto;
+}
+
+/* What the page says of the whole installation above a view: no project kept, no scan sent yet. */
+.view-body > .note {
+  margin: 0.75rem 1.25rem 0;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--ink-3);
+  border-radius: var(--panel-radius);
+  background: var(--panel-face);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.view-body > .note strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.view-body > .note code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* On a phone, edge to edge with the map's stage (map/map.css). */
+@media (max-width: 760px) {
+  .view-body > .note {
+    margin: 0.6rem 0.6rem 0;
+  }
+}
+
+.later,
+.services,
+.logs {
+  padding: 1rem 1.25rem;
+  max-width: 80rem;
+}
+
+.later h2,
+.services h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.no-token {
+  max-width: 44rem;
+  margin: 4rem auto;
+  padding: 0 1.25rem;
+}
+
+.no-token h1 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.no-token form {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 1.5rem;
+}
+
+.no-token label {
+  font-weight: 600;
+}
+
+.no-token input {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.4rem 0.6rem;
+}
+
+.no-token button {
+  justify-self: start;
+  background: var(--raised);
+  border: 1px solid var(--ink-3);
+  border-radius: 4px;
+  padding: 0.3rem 0.9rem;
+  cursor: pointer;
+}
+
+/* ---- Text, tables and notes. ---- */
+
+.quiet {
+  color: var(--ink-2);
+  margin: 0;
+}
+
+.empty,
+.problem {
+  max-width: 60ch;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  color: var(--ink-2);
+}
+
+.problem {
+  color: var(--ink);
+  border-left: 3px solid var(--unseen);
+  padding: 0.5rem 1rem;
+}
+
+.problem::before {
+  content: "! ";
+  font-weight: 600;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.3rem 0.7rem 0.3rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+th {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.num {
+  text-align: right;
+}
+
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration-color: var(--ink);
+}
+
+.link.current {
+  font-weight: 600;
+  text-decoration-color: var(--s1);
+}
+
+.plain {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* ---- The map. ---- */
+
+.map .options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem 1.25rem 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.canvas {
+  margin: 0 1.25rem;
+  max-height: max(360px, calc(100vh - 360px));
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--ground);
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.map .hosts {
+  padding: 0.75rem 1.25rem 0;
+}
+
+.map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  padding: 0 1.25rem 0.6rem;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.map-tools input {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0.15rem 0.5rem;
+  width: 14rem;
+}
+
+.map-tools .zoom {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.map-tools button {
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--ink-2);
+  padding: 0.1rem 0.5rem;
+  cursor: pointer;
+}
+
+.map-tools button:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.group-box {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.group.top > .group-box {
+  stroke: var(--ink-3);
+  stroke-dasharray: 2 3;
+}
+
+.group.unsurveyed > .group-box {
+  stroke: var(--unseen);
+}
+
+.group-hatch {
+  pointer-events: none;
+}
+
+.group-title {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--ink-2);
+}
+
+.node.fold .box {
+  stroke-dasharray: 1 3;
+}
+
+.node.match .box {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.node.dim,
+.edge.dim {
+  opacity: 0.22;
+}
+
+.node.party:focus-visible .box,
+.node.fold:focus-visible .box {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.node:focus {
+  outline: none;
+}
+
+.node:focus-visible .box {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+
+.edge.possible path {
+  stroke-dasharray: 1 4;
+}
+
+.folded {
+  max-width: 100ch;
+  margin: 1rem 1.25rem 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.folded h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 0.4rem;
+}
+
+.folded p {
+  margin: 0 0 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+/* Drawn at its own size, so that names stay readable; the canvas scrolls. */
+svg.chart {
+  display: block;
+}
+
+/* The hosts, and whether each agent saw at this time. Unseen ground is hatched, here and on the map. */
+.hosts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.hosts li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.hosts .swatch {
+  width: 1.1rem;
+  height: 0.8rem;
+  border: 1px solid var(--ink-3);
+  background: var(--panel);
+}
+
+.hosts li.unsurveyed .swatch {
+  border-color: var(--unseen);
+  background: repeating-linear-gradient(45deg, var(--panel) 0 3px, rgba(201, 133, 0, 0.6) 3px 4px);
+}
+
+.node.unsurveyed .box {
+  stroke: var(--unseen);
+}
+
+.idle {
+  max-width: 80ch;
+  margin: 1.5rem 1.25rem 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+
+.idle h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.idle p {
+  margin: 0 0 0.6rem;
+  line-height: 1.7;
+}
+
+.hatch {
+  stroke: var(--unseen);
+  stroke-width: 1.2;
+  opacity: 0.5;
+}
+
+.node .box {
+  fill: var(--panel);
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+
+.node.party .box {
+  stroke-dasharray: 3 3;
+}
+
+.node.workload {
+  cursor: pointer;
+}
+
+.node.workload:hover .box,
+.node.workload:focus-visible .box {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.node.workload:focus-visible {
+  outline: none;
+}
+
+.node.selected .box {
+  stroke: var(--s1);
+  stroke-width: 2.5;
+}
+
+.box-name {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.box-kind {
+  font-size: 12px;
+  fill: var(--ink-2);
+}
+
+/* Edges in the ink's muted tone, on the theme's tokens: a series colour is for a chart's marks. */
+.edge path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-opacity: 0.5;
+  stroke-width: 1.5;
+}
+
+.has-selection .edge:not(.dim) path {
+  stroke: var(--ink-2);
+  stroke-opacity: 1;
+}
+
+.edge.agent path {
+  stroke: var(--ink-3);
+  stroke-dasharray: 5 4;
+}
+
+.arrowhead {
+  fill: var(--ink-3);
+}
+
+.arrowhead.agent {
+  fill: var(--ink-3);
+}
+
+.edge-count {
+  font-size: 12px;
+  fill: var(--ink-2);
+}
+
+.hidden-note {
+  margin: 1rem 1.25rem 0;
+}
+
+/* ---- The service panel, the hosts table, ports. ---- */
+
+.panel {
+  border-left: 1px solid var(--rule);
+  background: var(--panel);
+  overflow: auto;
+  padding: 1rem 1.25rem 2rem;
+}
+
+.panel header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.panel h2:focus {
+  outline: none;
+}
+
+.panel .kind {
+  grid-column: 1;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.panel .close {
+  grid-row: 1;
+  grid-column: 2;
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.panel section {
+  border-top: 1px solid var(--rule);
+  margin-top: 1rem;
+  padding-top: 0.6rem;
+}
+
+.panel h3 {
+  margin: 0 0 0.4rem;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+tr.agent td {
+  color: var(--ink-2);
+}
+
+.agents {
+  max-width: 76rem;
+  margin: 1.25rem;
+  width: calc(100% - 2.5rem);
+}
+
+.agents tr.missing td:first-child {
+  box-shadow: inset 3px 0 0 var(--unseen);
+  padding-left: 0.6rem;
+}
+
+.host-now {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.ports {
+  padding: 1rem 1.25rem;
+  max-width: 76rem;
+}
+
+.ports h2,
+.changes h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 1.25rem 0 0.4rem;
+}
+
+.ports select {
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+
+.change .problem {
+  margin: 0.5rem 0;
+}
+
+/* ---- Logs. ---- */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.filters input[type="text"] {
+  margin-left: 0.35rem;
+  width: 14rem;
+}
+
+.filters button {
+  cursor: pointer;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.chips li {
+  background: var(--raised);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0.1rem 0.2rem 0.1rem 0.5rem;
+  font-size: 13px;
+}
+
+.chips button {
+  background: none;
+  border: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+table.lines {
+  margin-top: 1rem;
+}
+
+table.lines td.body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A chart dims only its plot and headline while a newer answer comes (below): its title and notes stay readable. */
+.waiting:not(.chart) {
+  opacity: 0.6;
+}
+
+/* ---- Charts: thin lines on the panel, a recessive grid, the page's range. ---- */
+
+figure.chart {
+  margin: 0.75rem 0 1.25rem;
+}
+
+.chart figcaption {
+  font-weight: 600;
+}
+
+.chart .latest {
+  margin: 0.1rem 0 0.25rem;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.chart.waiting .plot,
+.chart.waiting .latest {
+  opacity: 0.6;
+}
+
+.chart-note {
+  margin: 0.25rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--ink-2);
+}
+
+.chart-notes {
+  list-style: none;
+  margin: 0.25rem 0 0.4rem;
+  padding: 0.3rem 0.6rem;
+  border-left: 3px solid var(--unseen);
+  font-size: 13px;
+}
+
+.chart-notes .flag {
+  display: inline-block;
+  width: 1.1em;
+  font-weight: 600;
+}
+
+.chart-caption {
+  margin: 0.25rem 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.plot {
+  position: relative;
+  width: 100%;
+}
+
+.plot > svg {
+  display: block;
+  overflow: visible;
+  touch-action: none;
+}
+
+.plot .plot-area {
+  fill: transparent;
+}
+
+.plot .grid,
+.band .grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+
+.plot .tick,
+.plot .rule-label,
+.plot .v-mark text,
+.plot .end-label text {
+  font-size: 12px;
+  fill: var(--ink-3);
+}
+
+.plot .rule-label,
+.plot .end-label text {
+  fill: var(--ink-2);
+}
+
+.plot .rule {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.plot .v-mark line {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.plot .v-mark text {
+  fill: var(--ink-2);
+  font-weight: 600;
+}
+
+.plot .crosshair {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.plot .leader {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+
+.plot .event line {
+  stroke: var(--ink-2);
+  stroke-width: 2;
+}
+
+.plot .retention .hatch,
+.plot .hatch {
+  stroke: var(--ink-3);
+  opacity: 0.35;
+}
+
+.selection {
+  fill: var(--s1);
+  fill-opacity: 0.14;
+  stroke: var(--s1);
+  stroke-width: 1;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  transform: translateX(14px);
+  pointer-events: none;
+  z-index: 10;
+  background: var(--raised);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.35rem 0.55rem;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.tooltip.to-left {
+  transform: translateX(calc(-100% - 14px));
+}
+
+.tooltip-time {
+  color: var(--ink-2);
+}
+
+.tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tooltip-row strong {
+  font-weight: 600;
+}
+
+/* A series not drawn has no key: its room is kept, so the values line up. */
+.tooltip-row .key-none {
+  display: inline-block;
+  width: 18px;
+}
+
+.tooltip-row span,
+.tooltip-total {
+  color: var(--ink-2);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  list-style: none;
+  margin: 0.25rem 0;
+  padding: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.chart-rest {
+  margin: 0.4rem 0;
+  max-width: 28rem;
+}
+
+.chart-rest caption {
+  text-align: left;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.chart-table summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.chart-table tr.absent th,
+.chart-table tr.absent td {
+  color: var(--ink-3);
+}
+
+.harness-panel {
+  background: var(--panel-face);
+  border: 1px solid var(--rule);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
+  padding: 0.5rem 1rem;
+  margin: 1rem;
+  max-width: 60rem;
+}
+
+@media (max-width: 760px) {
+  .page {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto 1fr;
+    height: auto;
+  }
+  .nav {
+    grid-column: 1;
+    border-right: none;
+    border-bottom: 1px solid var(--rule);
+  }
+  .nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0.25rem 0.75rem;
+  }
+  .nav a {
+    padding: 0.3rem 0.6rem;
+    border-left: none;
+  }
+  main.view {
+    grid-column: 1;
+  }
+  main.with-panel {
+    grid-template-columns: 1fr;
+  }
+  .band {
+    grid-template-columns: 1fr;
+    grid-template-areas: "figure" "track" "controls";
+  }
+  .range {
+    margin-left: 0;
+  }
+}
+
+/* ---- Hosts' strip (views/Hosts.tsx) and what changed (views/Changed.tsx), which the overview had. ---- */
+
+.strip {
+  border-bottom: 1px solid var(--rule);
+}
+
+.strip-wait {
+  padding: 0.9rem 1.25rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.8rem 1rem 0.7rem;
+  border-right: 1px solid var(--rule);
+}
+
+.tile:last-child {
+  border-right: none;
+}
+
+.tile .figure {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.tile-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tile-link:hover .figure,
+.tile-link:focus-visible .figure {
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 3px;
+}
+
+.tile .detail {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.tile .spark,
+.tile .spark-none {
+  margin-top: auto;
+  padding-top: 0.35rem;
+}
+
+.spark-none {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+svg.spark {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.spark-base {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.spark-area {
+  fill: var(--s1);
+  fill-opacity: 0.16;
+}
+
+.spark-line {
+  fill: none;
+  stroke: var(--s1);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.spark-dot {
+  fill: var(--s1);
+}
+
+.spark-limit {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.spark-v {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.section-head .quiet {
+  font-size: 12px;
+}
+
+.changed {
+  padding: 0.9rem 1.25rem;
+  border-left: 1px solid var(--rule);
+  min-height: 100%;
+  font-size: 13px;
+}
+
+.changed > .quiet {
+  font-size: 12px;
+  margin-bottom: 0.6rem;
+}
+
+.changed .ask {
+  background: var(--raised);
+  border: 1px solid var(--ink-3);
+  border-radius: 3px;
+  padding: 0.25rem 0.7rem;
+  cursor: pointer;
+}
+
+.changed .ask:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.changed-times {
+  margin: 0.6rem 0 0.4rem;
+  color: var(--ink);
+}
+
+.diff ul {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
+.diff li {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--rule);
+  line-height: 1.4;
+}
+
+.diff li.unknown {
+  box-shadow: inset 3px 0 0 var(--unseen);
+  padding-left: 0.6rem;
+}
+
+.diff .what {
+  display: inline-block;
+  min-width: 4.6rem;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.diff-says {
+  font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tile:nth-child(3n) {
+    border-right: none;
+  }
+  .changed {
+    border-left: none;
+    border-top: 1px solid var(--rule);
+  }
+}
+
+@media (max-width: 760px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.why li {
+  color: var(--ink-2);
+  padding: 0.15rem 0;
+}
+
+.requests {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 2rem;
+}
+
+.at-v table {
+  margin-bottom: 0.4rem;
+}
+
+@media (max-width: 1100px) {
+  .requests {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Logs, traces and the platform. ---- */
+
+.logs,
+.traces,
+.platform {
+  padding: 1rem 1.25rem 3rem;
+  max-width: 96rem;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.4rem;
+  margin-bottom: 0.8rem;
+  font-size: 13px;
+}
+
+.preset-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.presets button:not(.link) {
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: 3px;
+  padding: 0.15rem 0.55rem;
+  cursor: pointer;
+}
+
+.presets button[aria-pressed="true"] {
+  border-color: var(--ink-3);
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.filters select {
+  margin-left: 0.35rem;
+  max-width: 16rem;
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+.selectors {
+  margin-top: 0.5rem;
+}
+
+.preset {
+  margin: 1rem 0 0.5rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+
+.preset h2,
+.lines-head h2,
+.platform > h2,
+.request h2,
+.trace h2 {
+  margin: 0 0 0.25rem;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.preset-figure {
+  margin: 0.5rem 0;
+}
+
+.preset-figure strong {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.preset-table {
+  margin-top: 0.4rem;
+}
+
+.lines-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 1.1rem;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.lines-head select {
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+table.lines tr.current td,
+table.traces tr.current td {
+  background: var(--raised);
+}
+
+.paging {
+  margin: 0.6rem 0 0;
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid var(--s1);
+  font-size: 13px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.7rem 0;
+}
+
+.pager button {
+  background: var(--raised);
+  border: 1px solid var(--ink-3);
+  border-radius: 3px;
+  padding: 0.2rem 0.7rem;
+  cursor: pointer;
+}
+
+.request,
+.trace {
+  margin-top: 1.2rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+
+.request h3 {
+  margin: 1rem 0 0.3rem;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+code,
+.mono {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.waterfall {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.waterfall li {
+  display: grid;
+  grid-template-columns: minmax(12rem, 22rem) minmax(0, 1fr) 5rem minmax(6rem, 14rem);
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.span-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.span-bar {
+  position: relative;
+  height: 10px;
+  background: var(--ground);
+}
+
+.span-bar .bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--s1);
+}
+
+.waterfall li.failed .bar {
+  background: var(--s2);
+}
+
+.span-time {
+  text-align: right;
+}
+
+.waterfall li.failed .span-status::before {
+  content: "! ";
+  font-weight: 600;
+}
+
+/* What a row says of its place: a copy, a missing parent, a loop. On a line of its own. */
+.span-note {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.waterfall-note {
+  margin: 0.5rem 0;
+  max-width: none;
+}
+
+.platform .wide {
+  grid-column: 1 / -1;
+}
+
+.platform > h2 {
+  margin-top: 1rem;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.lines-head select {
+  margin-left: 0.4rem;
+}
+
+/* ---- Hosts and ports. ---- */
+
+.hosts-view {
+  padding: 1rem 1.25rem 3rem;
+  max-width: 96rem;
+}
+
+.host {
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.host-head h2,
+.namespaces h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.host-head .quiet {
+  font-size: 13px;
+}
+
+.host-none {
+  margin: 0.6rem 0;
+}
+
+.device h3 {
+  margin: 0.6rem 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+table.mounts {
+  max-width: 60rem;
+  margin: 0.5rem 0;
+}
+
+table.mounts caption,
+.namespaces table caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 0.6rem 0 0.3rem;
+}
+
+/* The namespaces across the top; under them CPU and working set side by side, at V then over the range. */
+.leaders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 2rem;
+  align-items: start;
+}
+
+.leaders > p,
+.leaders > .by-namespace {
+  grid-column: 1 / -1;
+}
+
+.coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.5rem;
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.coverage li.missing {
+  box-shadow: inset 3px 0 0 var(--unseen);
+  padding-left: 0.5rem;
+}
+
+@media (max-width: 1100px) {
+  .leaders {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Explore's scope, at the top of its navigation: the menu, and the line that says the scope. */
+.nav .nav-scope {
+  padding: 0.75rem 0.75rem 0.6rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.nav .nav-scope .switcher-button {
+  max-width: 100%;
+}
+
+.nav .nav-scope-words {
+  margin: 0.3rem 0.5rem 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.nav .menu ul {
+  display: block;
+}
+
+/* The scope menu, open, reaches past the navigation's column over the view. */
+.nav:has(.nav-scope .menu) {
+  overflow: visible;
+}
+
+/* The board's project menu: Everything's views under it. */
+.menu .menu-views a {
+  padding-left: 1.4rem;
+  color: var(--ink-2);
+}
+
+.nav .menu-explore {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--rule);
+}
+
+/* Explore's way back to the project's dashboards, above its views. */
+.nav .nav-boards {
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.nav .nav-boards a {
+  color: var(--ink);
+}

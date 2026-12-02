@@ -1,0 +1,4 @@
+# The generator's landing of the kept hour as orchard-hour.dashboard.json has it: backend's
+# part opens its lines in the drawer, beside the board, with its links into Explore.
+[data-panel="flow"] .react-flow__node[data-id="backend"] button
+opens .drawer [data-panel="backend-lines"] .logs-line

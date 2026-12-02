@@ -1,0 +1,37 @@
+[package]
+name = "infr-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "infr: Infrensic's API from a shell, and as an MCP server"
+
+[[bin]]
+name = "infr"
+path = "src/main.rs"
+
+[lib]
+name = "infr_cli"
+path = "src/lib.rs"
+
+[dependencies]
+clap.workspace = true
+# Shared server logic for `schema::request_of` and `figures`.
+infr-server = { path = "../infr-server" }
+serde.workspace = true
+serde_json.workspace = true
+toml = "1.2.2"
+# Plain HTTP alone: the API is served on loopback, and infr refuses https:// until it has TLS.
+ureq = { version = "3.5.2", default-features = false }
+
+[dev-dependencies]
+# What the server's own seeds need, read with #[path] from crates/infr-server/tests/common.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
+http-body-util = "0.1"
+infr-model.workspace = true
+infr-resolve.workspace = true
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "logs", "trace"] }
+prost = "0.14"
+tempfile = "3"
+tokio = { version = "1.54", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }

@@ -1,0 +1,35 @@
+[Unit]
+Description=Infrensic gateway, API and page
+Wants=infrensic-postgres.service infrensic-clickhouse.service
+After=infrensic-postgres.service infrensic-clickhouse.service
+StartLimitIntervalSec=120
+StartLimitBurst=8
+
+[Service]
+User=infrensic
+Group=infrensic
+Slice=infrensic.slice
+Environment=INFR_MAINTENANCE_FILE=/opt/infrensic/maintenance
+EnvironmentFile=/etc/infrensic/install.env
+LoadCredential=clickhouse:/etc/infrensic/credentials/clickhouse
+LoadCredential=postgres:/etc/infrensic/credentials/postgres
+Environment=INFR_CLICKHOUSE_PASSWORD_FILE=%d/clickhouse
+Environment=INFR_POSTGRES_PASSWORD_FILE=%d/postgres
+Environment=INFR_CLICKHOUSE_URL=http://127.0.0.1:19124
+ExecStart=/opt/infrensic/current/bin/infr-server serve --data /var/lib/infrensic/server \
+  --listen ${GATEWAY_LISTEN} --name ${GATEWAY_IP} --name ${GATEWAY_NAME} --name ${OTLP_NAME} --otlp-listen ${OTLP_LISTEN} \
+  --api 127.0.0.1:7480 --ui /opt/infrensic/current/ui/dist --app-retention-days metrics=30,logs=14,spans=7
+MemoryHigh=1536M
+MemoryMax=2G
+MemorySwapMax=0
+CPUQuota=100%
+UMask=0022
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/infrensic/server
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

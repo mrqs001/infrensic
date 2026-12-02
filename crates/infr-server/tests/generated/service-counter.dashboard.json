@@ -1,0 +1,381 @@
+{
+  "panels": [
+    {
+      "grid": {
+        "h": 4,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": "requests",
+      "options": {
+        "area": {
+          "query": "rate"
+        },
+        "figure": {
+          "tone": "traffic",
+          "unit": "req/s",
+          "value": {
+            "query": "rate"
+          }
+        }
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "where": [
+            "label.http.route!~/healthz"
+          ],
+          "window_s": 60,
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "Requests a second",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": "failed",
+      "options": {
+        "figure": {
+          "failing_above": 0.05,
+          "unit": "%",
+          "value": {
+            "ratio": [
+              "failed",
+              "rate"
+            ]
+          }
+        },
+        "of": 1
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~5.."
+          ],
+          "window_s": 60,
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        },
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "where": [
+            "label.http.route!~/healthz"
+          ],
+          "window_s": 60,
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "Failed with 5xx",
+      "type": "ring"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 8,
+        "x": 0,
+        "y": 4
+      },
+      "id": "answered",
+      "options": {
+        "series": [
+          {
+            "label": "answered, 2xx to 4xx",
+            "query": "answered",
+            "state": "fine"
+          },
+          {
+            "label": "failed, 5xx",
+            "query": "failed",
+            "state": "failing"
+          }
+        ],
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "answered",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code!~5.."
+          ],
+          "window_s": 60,
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        },
+        {
+          "fn": "rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~5.."
+          ],
+          "window_s": 60,
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "Answered and failed, a second",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 8,
+        "x": 8,
+        "y": 4
+      },
+      "id": "failures",
+      "options": {
+        "series": [
+          {
+            "label": "client",
+            "query": "client"
+          },
+          {
+            "label": "server",
+            "query": "server"
+          }
+        ],
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.http.response.status_code"
+          ],
+          "fn": "rate",
+          "id": "client",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~4.."
+          ],
+          "window_s": 300,
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        },
+        {
+          "by": [
+            "label.http.response.status_code"
+          ],
+          "fn": "rate",
+          "id": "server",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~5.."
+          ],
+          "window_s": 300,
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "Errors by status, a second",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 8,
+        "x": 16,
+        "y": 4
+      },
+      "id": "routes",
+      "options": {
+        "limit": 3,
+        "tone": "traffic"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.http.route"
+          ],
+          "fn": "rate",
+          "id": "by-route",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "where": [
+            "label.http.route!~/healthz"
+          ],
+          "window_s": 300,
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "Most used routes",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "id": "cpu",
+      "options": {
+        "series": [
+          {
+            "field": "cpu_cores",
+            "label": "CPU used",
+            "query": "used"
+          }
+        ],
+        "unit": "cores"
+      },
+      "queries": [
+        {
+          "id": "used",
+          "kind": "workload-metrics",
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "CPU",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "id": "memory",
+      "options": {
+        "series": [
+          {
+            "field": "memory_working_set_bytes",
+            "label": "memory in use",
+            "query": "used"
+          }
+        ],
+        "unit": "bytes"
+      },
+      "queries": [
+        {
+          "id": "used",
+          "kind": "workload-metrics",
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "shop.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "Memory",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "id": "sources",
+      "options": {
+        "columns": [
+          {
+            "field": "service",
+            "title": "Service"
+          },
+          {
+            "field": "sender",
+            "title": "Sender"
+          },
+          {
+            "field": "signals",
+            "title": "Signals"
+          },
+          {
+            "field": "rows",
+            "title": "Rows"
+          },
+          {
+            "field": "tie",
+            "title": "Tied to, or why not"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "sources",
+          "kind": "sources"
+        }
+      ],
+      "title": "Sources, and why each is tied or not",
+      "type": "table"
+    }
+  ],
+  "project": "everything",
+  "schema": "infrensic.dashboard/1",
+  "time": {
+    "default": "1h"
+  },
+  "title": "shop.service"
+}

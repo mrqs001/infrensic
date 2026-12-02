@@ -1,0 +1,19 @@
+# Cloud images for the lab guests. These URLs move, so the file actually used is
+# pinned by checksum in images.lock the first time it is downloaded.
+
+[alma8]
+url = "https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"
+kernel_prefix = "4.18."
+
+[jammy]
+url = "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img"
+kernel_prefix = "5.15."
+
+[trixie]
+url = "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2"
+kernel_prefix = "6.12."
+
+# Ubuntu 24.04 exercises the Noble kernel line.
+[noble]
+url = "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"
+kernel_prefix = "6.8."

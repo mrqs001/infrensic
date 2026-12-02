@@ -1,0 +1,18 @@
+id = "cart-unavailable"
+version = 1
+target = "otel-demo"
+split = "dev"
+
+[[causes]]
+entity = "cart"
+cause_type = "unavailable"
+
+[[faults]]
+entity = "cart"
+probe = ["kubectl", "-n", "otel-demo", "get", "deploy", "cart", "-o", "jsonpath={.status.readyReplicas}"]
+expires_s = 600
+
+[faults.mechanism]
+kind = "kubectl"
+apply = ["-n", "otel-demo", "scale", "deploy", "cart", "--replicas=0"]
+revert = ["-n", "otel-demo", "scale", "deploy", "cart", "--replicas=1"]

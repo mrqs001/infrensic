@@ -1,0 +1,42 @@
+# Two things go wrong at once, each with its own kind of cause.
+id = "cart-down-payment-slow"
+version = 2
+target = "otel-demo"
+split = "sealed"
+
+[[causes]]
+entity = "cart"
+cause_type = "unavailable"
+
+[[causes]]
+entity = "payment"
+cause_type = "network-delay"
+
+[[faults]]
+entity = "cart"
+probe = ["kubectl", "-n", "otel-demo", "get", "deploy", "cart", "-o", "jsonpath={.status.readyReplicas}"]
+expires_s = 600
+
+[faults.mechanism]
+kind = "kubectl"
+apply = ["-n", "otel-demo", "scale", "deploy", "cart", "--replicas=0"]
+revert = ["-n", "otel-demo", "scale", "deploy", "cart", "--replicas=1"]
+
+[[faults]]
+entity = "payment"
+probe = ["kubectl", "-n", "otel-demo", "get", "networkchaos", "payment-delay", "-o", "jsonpath={.status.experiment.desiredPhase}"]
+expires_s = 600
+
+[faults.mechanism]
+kind = "chaos-mesh"
+manifest = "lab/faults/otel-demo/payment-delay.yaml"
+
+[[distractors]]
+entity = "ad"
+probe = ["kubectl", "-n", "otel-demo", "get", "deploy", "ad", "-o", "jsonpath={.metadata.generation}"]
+expires_s = 0
+
+[distractors.mechanism]
+kind = "kubectl"
+apply = ["-n", "otel-demo", "rollout", "restart", "deploy/ad"]
+revert = []

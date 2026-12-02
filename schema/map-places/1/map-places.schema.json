@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/map-places/1/map-places.schema.json",
+  "title": "The map's kept places",
+  "description": "Where a person placed the map's nodes and groups, and which groups they folded: a project's map, or Everything's, which Everything else uses too. It is configuration, not evidence: a held page draws the current places. Besides what this schema says, the server refuses a coordinate written with a decimal point or an exponent (1.0, 1e3), an ID longer than 300 bytes, and a document larger than 256 KiB.",
+  "x-version": "infrensic.map-places/1",
+  "type": "object",
+  "required": ["schema", "places", "folded"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "infrensic.map-places/1"
+    },
+    "places": {
+      "description": "Each placed node or group, by the map's ID for it: its top left corner, in the map's pixels.",
+      "type": "object",
+      "maxProperties": 2000,
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["x", "y"],
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "$ref": "#/$defs/coordinate"
+          },
+          "y": {
+            "$ref": "#/$defs/coordinate"
+          }
+        }
+      }
+    },
+    "folded": {
+      "description": "The groups folded into one node, by the map's ID for each.",
+      "type": "array",
+      "maxItems": 2000,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "A node's or a group's ID, as the map gives it: 1 to 300 bytes.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "coordinate": {
+      "description": "A whole number of pixels, written with no decimal point and no exponent.",
+      "type": "integer",
+      "minimum": -100000,
+      "maximum": 100000
+    }
+  },
+  "examples": [
+    {
+      "schema": "infrensic.map-places/1",
+      "places": {
+        "cluster:lab|ns:orchard": { "x": 0, "y": 0 },
+        "cluster:lab|containers": { "x": 420, "y": -64 }
+      },
+      "folded": ["cluster:lab|systemd"]
+    }
+  ]
+}

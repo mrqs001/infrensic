@@ -1,0 +1,21 @@
+# Every packet mid's host sends on the lab network is held for 200 ms.
+id = "net-delay-mid"
+version = 1
+target = "systemd-shop"
+split = "sealed"
+
+[[causes]]
+entity = "node/shop-mid"
+cause_type = "network-delay"
+
+[[faults]]
+entity = "node/shop-mid"
+probe = ['sh', '-c', 'tc qdisc show | grep -c netem; true']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-mid"
+# On the lab network's interface only. The guest's management interface is untouched.
+start = ['sh', '-c', 'dev=$(ip -o route get 10.77.0.1 | sed "s/.* dev \([^ ]*\).*/\1/"); tc qdisc add dev "$dev" root netem delay 200ms']
+stop = ['sh', '-c', 'dev=$(ip -o route get 10.77.0.1 | sed "s/.* dev \([^ ]*\).*/\1/"); tc qdisc del dev "$dev" root']

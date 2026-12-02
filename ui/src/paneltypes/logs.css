@@ -1,0 +1,253 @@
+/* `logs`: Explore's lines, made dense for a panel. The search is one line at the top, the lines
+   scroll in the whole rest of the body, and the notes sit under them. Every line shares one grid:
+   time, severity, service, body, then a column for each field; the body takes what the others
+   leave, and a field's pairs align down the panel. A narrow panel drops the service and the
+   fields' names (each is the pair's title) before it cuts the body to nothing. Text is in ink:
+   an error's rose is on its mark and its edge alone. */
+
+.logs-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.logs-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.logs-search {
+  flex: 0 1 220px;
+  min-width: 90px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--track);
+  border-radius: 5px;
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.logs-search::placeholder {
+  color: var(--ink-3);
+}
+
+.logs-search:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.logs-count {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.logs-head .logs-explore {
+  flex: none;
+  margin-left: auto;
+}
+
+.logs-explore {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 2px;
+}
+
+.logs-explore:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink-3);
+}
+
+.logs-explore:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+/* One grid for every line, so the columns align down the panel; each line is a row of it. */
+.logs-lines {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  /* Time, severity, service, body, then `--fields`, set by the panel: a column for each field named. */
+  grid-template-columns: max-content max-content minmax(0, max-content) minmax(12ch, 1fr) var(--fields,);
+  align-content: start;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--track);
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
+}
+
+.logs-lines:focus {
+  outline: none;
+}
+
+.logs-line {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  column-gap: 10px;
+  padding: 3px 2px 3px 6px;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.logs-line > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logs-line:hover,
+.logs-line:focus-visible,
+.logs-line[aria-expanded="true"] {
+  background: var(--raised);
+}
+
+.logs-line:focus-visible {
+  outline: none;
+  box-shadow: inset 2px 0 0 var(--focus);
+}
+
+.logs-time {
+  color: var(--ink-3);
+}
+
+/* A severity's tone: its word's weight and ink; an error's mark and edge in rose. */
+.logs-sev {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.logs-sev .state-icon {
+  align-self: center;
+}
+
+.logs-line[data-tone="error"] {
+  box-shadow: inset 2px 0 0 var(--state-failing);
+}
+
+.logs-line[data-tone="error"]:focus-visible {
+  box-shadow: inset 2px 0 0 var(--focus);
+}
+
+.logs-line[data-tone="error"] .logs-sev {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.logs-line[data-tone="warn"] .logs-sev {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.logs-line[data-tone="debug"] .logs-sev,
+.logs-line[data-tone="none"] .logs-sev,
+.logs-line[data-tone="debug"] .logs-body {
+  color: var(--ink-3);
+}
+
+.logs-service {
+  color: var(--ink-2);
+}
+
+.logs-body {
+  color: var(--ink);
+}
+
+.logs-field {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.logs-field .key {
+  color: var(--ink-3);
+}
+
+.logs-field .value {
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A line opened in place: everything it has, under it. */
+.logs-detail {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1px 14px;
+  margin: 0;
+  padding: 5px 8px 7px 16px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--raised);
+  font-size: 11px;
+  cursor: auto;
+}
+
+.logs-detail dt {
+  color: var(--ink-3);
+}
+
+.logs-detail dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.logs-none {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.logs-notes {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+@container (max-width: 640px) {
+  .logs-lines {
+    grid-template-columns: max-content max-content minmax(12ch, 1fr) var(--fields,);
+  }
+
+  .logs-service,
+  .logs-field .key {
+    display: none;
+  }
+}

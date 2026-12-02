@@ -1,0 +1,27 @@
+[
+  {
+    "name": "a key given twice with the same value",
+    "text": "{\"a\": 1, \"a\": 1}",
+    "twice": "a"
+  },
+  {
+    "name": "a key given twice with another value",
+    "text": "{\"a\": 1, \"a\": 2}",
+    "twice": "a"
+  },
+  {
+    "name": "a key given twice with the same object, deep inside",
+    "text": "{\"b\": [{\"c\": {\"x\": 1}, \"c\": {\"x\": 1}}]}",
+    "twice": "c"
+  },
+  {
+    "name": "a key given twice, written two ways",
+    "text": "{\"a\": 1, \"\\u0061\": 1}",
+    "twice": "a"
+  },
+  {
+    "name": "one key in two objects is given once in each",
+    "text": "{\"a\": {\"a\": 1}, \"b\": [{\"a\": 1}, {\"a\": 1}]}",
+    "twice": null
+  }
+]

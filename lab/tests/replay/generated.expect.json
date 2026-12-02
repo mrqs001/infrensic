@@ -1,0 +1,121 @@
+{
+  "about": "The generator's landing of the kept hour, put as orchard's dashboard generated: its 13 panels on the grid, each drawn, and its 4 in the drawer, which a click opens beside the board; and each panel's measure, its type and each query's kind, metric or fields, and fn or aggregates. The drawing and the tiles are held to their type alone: their figures are the evidence's.",
+  "panels": [
+    "flow",
+    "requests",
+    "latency",
+    "failed",
+    "parts",
+    "people",
+    "answered",
+    "failures",
+    "route-latency",
+    "slowest",
+    "routes",
+    "places",
+    "slowest-requests",
+    "request",
+    "backend-lines",
+    "frontend-lines",
+    "importer-lines"
+  ],
+  "measures": {
+    "flow": {
+      "type": "living-drawing"
+    },
+    "requests": {
+      "type": "stat",
+      "queries": [
+        "app-series orchard_http_server_requests_total rate"
+      ]
+    },
+    "latency": {
+      "type": "stat",
+      "queries": [
+        "app-series orchard_http_server_request_duration_seconds quantile 0.5",
+        "app-series orchard_http_server_request_duration_seconds quantile 0.95"
+      ]
+    },
+    "failed": {
+      "type": "ring",
+      "queries": [
+        "app-series orchard_http_server_requests_total rate"
+      ]
+    },
+    "parts": {
+      "type": "health"
+    },
+    "people": {
+      "type": "stat",
+      "queries": [
+        "log-stats count_distinct:attr.client_ip"
+      ]
+    },
+    "answered": {
+      "type": "timeseries",
+      "queries": [
+        "app-series orchard_http_server_requests_total rate"
+      ]
+    },
+    "failures": {
+      "type": "timeseries",
+      "queries": [
+        "app-series orchard_http_server_requests_total rate by label.status_code"
+      ]
+    },
+    "route-latency": {
+      "type": "timeseries",
+      "queries": [
+        "app-series orchard_http_server_request_duration_seconds quantile 0.95 by label.route"
+      ]
+    },
+    "slowest": {
+      "type": "bars",
+      "queries": [
+        "log-stats quantile:attr.duration_ms:0.95 by attr.route"
+      ]
+    },
+    "routes": {
+      "type": "bars",
+      "queries": [
+        "log-stats count by attr.route"
+      ]
+    },
+    "places": {
+      "type": "geo",
+      "queries": [
+        "log-stats count by attr.geo.country.iso_code"
+      ]
+    },
+    "slowest-requests": {
+      "type": "table",
+      "queries": [
+        "traces duration"
+      ]
+    },
+    "request": {
+      "type": "trace",
+      "queries": [
+        "trace"
+      ]
+    },
+    "backend-lines": {
+      "type": "logs",
+      "queries": [
+        "app-logs"
+      ]
+    },
+    "frontend-lines": {
+      "type": "logs",
+      "queries": [
+        "app-logs"
+      ]
+    },
+    "importer-lines": {
+      "type": "logs",
+      "queries": [
+        "app-logs"
+      ]
+    }
+  }
+}

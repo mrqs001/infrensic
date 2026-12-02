@@ -1,0 +1,9 @@
+[Unit]
+Description=Infrensic agent (systemd shop)
+
+[Service]
+ExecStart=/usr/local/bin/infr-agent run --out /var/lib/infr-agent-lab --scan-interval-s 2 --l7 --max-output-mb 512
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

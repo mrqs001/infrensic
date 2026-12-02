@@ -1,0 +1,14 @@
+{
+  "schema": "infrensic.project/1",
+  "name": "gpu",
+  "title": "Trainer",
+  "parts": [
+    {
+      "id": "trainer",
+      "source": {
+        "service.name": "trainer"
+      }
+    }
+  ],
+  "landing": "overview"
+}

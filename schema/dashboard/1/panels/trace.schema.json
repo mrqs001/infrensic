@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/trace.schema.json",
+  "title": "A trace",
+  "description": "One request's spans as a waterfall.",
+  "x-reads": [
+    "trace"
+  ],
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

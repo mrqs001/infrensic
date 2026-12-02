@@ -1,0 +1,23 @@
+# Add these two component definitions to the existing collector configuration.
+extensions:
+  bearertokenauth/infrensic:
+    filename: ${env:INFR_TOKEN_FILE}
+exporters:
+  otlphttp/infrensic:
+    endpoint: ${env:INFR_OTLP_ENDPOINT}
+    auth:
+      authenticator: bearertokenauth/infrensic
+    tls:
+      ca_file: ${env:INFR_CA_FILE}
+    encoding: proto
+    compression: gzip
+    timeout: 10s
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 60s
+    sending_queue:
+      enabled: true
+      block_on_overflow: false
+      wait_for_result: false
+      queue_size: 50
+      num_consumers: 2

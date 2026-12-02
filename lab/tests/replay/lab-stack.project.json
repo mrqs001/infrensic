@@ -1,0 +1,44 @@
+{
+  "schema": "infrensic.project/1",
+  "name": "lab-stack",
+  "title": "The lab's own monitoring",
+  "clusters": [
+    {
+      "name": "lab",
+      "producers": [
+        "@K3S1@",
+        "@K3S2@"
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "id": "collector",
+      "workload": {
+        "authority": "cluster:lab",
+        "kind": "K8s",
+        "namespace": "orchard",
+        "name": "otel-collector"
+      }
+    },
+    {
+      "id": "metrics",
+      "workload": {
+        "authority": "cluster:lab",
+        "kind": "K8s",
+        "namespace": "orchard",
+        "name": "victoria-metrics"
+      }
+    },
+    {
+      "id": "logs",
+      "workload": {
+        "authority": "cluster:lab",
+        "kind": "K8s",
+        "namespace": "orchard",
+        "name": "victoria-logs"
+      }
+    }
+  ],
+  "landing": "overview"
+}

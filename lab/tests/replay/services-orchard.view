@@ -1,0 +1,5 @@
+# Opening What changed compares orchard's parts at the range start and at V.
+address ?view=services&project=orchard&$held
+settle settled
+click [data-testid=compare]
+opens [data-testid=changed]

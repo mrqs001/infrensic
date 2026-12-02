@@ -1,0 +1,3181 @@
+[
+  {
+    "name": "a rate at V's step",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      }
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.05,
+                0.1,
+                0.2
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": 0.1,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "V between two steps reads the earlier step",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      }
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.05,
+                0.1,
+                0.2
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1090000000000,
+    "expect": {
+      "value": 0.1,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "V's step has no value, and the step before it does",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      }
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.3,
+                null,
+                0.2
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "no value at V's step"
+    }
+  },
+  {
+    "name": "one p95 series over its slow threshold",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "p"
+      },
+      "unit": "s",
+      "slow_above": 1,
+      "failing_above": 5
+    },
+    "answers": {
+      "p": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1000000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000
+          ],
+          "series": [
+            {
+              "labels": {
+                "label.route": "/0"
+              },
+              "values": [
+                1.46
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": [],
+          "q": 0.95
+        },
+        "fn": "quantile"
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": 1.46,
+      "state": "slow",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "two p95 series added",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "p",
+        "reduce": "sum"
+      }
+    },
+    "answers": {
+      "p": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1000000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000
+          ],
+          "series": [
+            {
+              "labels": {
+                "label.route": "/0"
+              },
+              "values": [
+                1.46
+              ]
+            },
+            {
+              "labels": {
+                "label.route": "/1"
+              },
+              "values": [
+                0.2
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": [],
+          "q": 0.95
+        },
+        "fn": "quantile"
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "a p95 of several series cannot be added"
+    }
+  },
+  {
+    "name": "two p95 series with no reduction",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "p"
+      }
+    },
+    "answers": {
+      "p": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1000000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000
+          ],
+          "series": [
+            {
+              "labels": {
+                "label.route": "/0"
+              },
+              "values": [
+                1.46
+              ]
+            },
+            {
+              "labels": {
+                "label.route": "/1"
+              },
+              "values": [
+                0.2
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": [],
+          "q": 0.95
+        },
+        "fn": "quantile"
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "a p95 reads one series; this answer has 2"
+    }
+  },
+  {
+    "name": "a ratio of failures to requests over its failing threshold",
+    "does": "read",
+    "figure": {
+      "value": {
+        "ratio": [
+          "failed",
+          "all"
+        ]
+      },
+      "failing_above": 0.05
+    },
+    "answers": {
+      "failed": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                1.02,
+                1.02,
+                1.02
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      },
+      "all": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                6.78,
+                6.78,
+                6.78
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": 0.15044247787610618,
+      "state": "failing",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a ratio whose denominator is 0",
+    "does": "read",
+    "figure": {
+      "value": {
+        "ratio": [
+          "failed",
+          "all"
+        ]
+      }
+    },
+    "answers": {
+      "failed": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      },
+      "all": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "the denominator is 0 at V"
+    }
+  },
+  {
+    "name": "a ratio of CPU from 3 contributors to a quota 2 of them have at V",
+    "does": "read",
+    "figure": {
+      "value": {
+        "ratio": [
+          "w.cpu_cores",
+          "w.cpu_limit_cores"
+        ]
+      }
+    },
+    "answers": {
+      "w": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-0",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/pod0",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.3,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ],
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 1.0,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-1",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/pod1",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.2,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ],
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.5,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-2",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/pod2",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.1,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ],
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": null,
+                        "covered": 0.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "1 of 3 contributors had no value at V"
+    }
+  },
+  {
+    "name": "a count from log stats cut short",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": null,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {
+                "attr.route": "/a"
+              },
+              "values": {
+                "count": 3
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 3
+                  },
+                  "left_out": {}
+                }
+              ]
+            }
+          ],
+          "truncated": true,
+          "ties": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "the answer was cut short: its total is not known"
+    }
+  },
+  {
+    "name": "a series answer with a refused stream",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      }
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.1,
+                0.1,
+                0.1
+              ]
+            }
+          ],
+          "refused": [
+            {
+              "labels": {
+                "label.q": "x"
+              },
+              "why": "rate and increase are for counters; this series may go down"
+            }
+          ],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "this series may go down"
+    }
+  },
+  {
+    "name": "log stats count over three groups",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": null,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {
+                "attr.route": "/a"
+              },
+              "values": {
+                "count": 3
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 3
+                  },
+                  "left_out": {}
+                }
+              ]
+            },
+            {
+              "by": {
+                "attr.route": "/b"
+              },
+              "values": {
+                "count": 4
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 4
+                  },
+                  "left_out": {}
+                }
+              ]
+            },
+            {
+              "by": {
+                "attr.route": "/c"
+              },
+              "values": {
+                "count": 5
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 5
+                  },
+                  "left_out": {}
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": 12,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "log stats avg over two groups",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "avg:attr.duration_ms"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": null,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "avg:attr.duration_ms"
+          ],
+          "groups": [
+            {
+              "by": {
+                "attr.route": "/a"
+              },
+              "values": {
+                "avg:attr.duration_ms": 20.0
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "avg:attr.duration_ms": 20.0
+                  },
+                  "left_out": {}
+                }
+              ]
+            },
+            {
+              "by": {
+                "attr.route": "/b"
+              },
+              "values": {
+                "avg:attr.duration_ms": 40.0
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "avg:attr.duration_ms": 40.0
+                  },
+                  "left_out": {}
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "a figure of avg reads one group"
+    }
+  },
+  {
+    "name": "a workload's CPU with every contributor reporting",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "w",
+        "field": "cpu_cores"
+      }
+    },
+    "answers": {
+      "w": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-0",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/pod0",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.4,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-1",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/pod1",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.2,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": 0.6,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a query with no answer",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "missing"
+      }
+    },
+    "answers": {},
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "no answer to query missing"
+    }
+  },
+  {
+    "name": "health: a failure is the worst",
+    "does": "health",
+    "readings": [
+      {
+        "value": 0.1,
+        "state": "fine",
+        "incomplete": false,
+        "why": null
+      },
+      {
+        "value": 1.46,
+        "state": "slow",
+        "incomplete": false,
+        "why": null
+      },
+      {
+        "value": 0.15,
+        "state": "failing",
+        "incomplete": false,
+        "why": null
+      }
+    ],
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "failing",
+      "incomplete": false,
+      "why": null
+    },
+    "answers": {}
+  },
+  {
+    "name": "health: a counter-only app, with no p95",
+    "does": "health",
+    "readings": [
+      {
+        "value": 0.1,
+        "state": "fine",
+        "incomplete": false,
+        "why": null
+      },
+      {
+        "value": null,
+        "state": "unknown",
+        "incomplete": false,
+        "why": "no series in the answer"
+      }
+    ],
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    },
+    "answers": {}
+  },
+  {
+    "name": "health: all fine, and the workload gone",
+    "does": "health",
+    "readings": [
+      {
+        "value": 0.1,
+        "state": "fine",
+        "incomplete": false,
+        "why": null
+      }
+    ],
+    "workload": "gone",
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "failing",
+      "incomplete": false,
+      "why": null
+    },
+    "answers": {}
+  },
+  {
+    "name": "health: no values, and the workload not covered",
+    "does": "health",
+    "readings": [
+      {
+        "value": null,
+        "state": "unknown",
+        "incomplete": false,
+        "why": "no value at V's step"
+      }
+    ],
+    "workload": "not covered",
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": null
+    },
+    "answers": {}
+  },
+  {
+    "name": "two rate series added, one with no value at V's step",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      }
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {
+                "label.route": "/a"
+              },
+              "values": [
+                4,
+                4,
+                4
+              ]
+            },
+            {
+              "labels": {
+                "label.route": "/b"
+              },
+              "values": [
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "1 of 2 series had no value at V's step"
+    }
+  },
+  {
+    "name": "a ratio of one host's CPU to another host's quota",
+    "does": "read",
+    "figure": {
+      "value": {
+        "ratio": [
+          "cpu.cpu_cores",
+          "quota.cpu_limit_cores"
+        ]
+      }
+    },
+    "answers": {
+      "cpu": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-0",
+              "path": "/kubepods/pod0",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/kubepods/pod0",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.5,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      },
+      "quota": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "fedcba9876543210fedcba9876543210",
+              "kind": "pod",
+              "label": "backend-1",
+              "path": "/kubepods/pod1",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/kubepods/pod1",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 2.0,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "the ratio's sides have different contributors"
+    }
+  },
+  {
+    "name": "a ratio of two answers at different K",
+    "does": "read",
+    "figure": {
+      "value": {
+        "ratio": [
+          "failed",
+          "all"
+        ]
+      }
+    },
+    "answers": {
+      "failed": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                1,
+                1,
+                1
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      },
+      "all": {
+        "kind": "app-series",
+        "json": {
+          "k": 8,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                4,
+                4,
+                4
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "the ratio's sides were answered at different K, 7 and 8"
+    }
+  },
+  {
+    "name": "an instant answer read after it ended",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      }
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1000000000000,
+          "step_s": 60,
+          "steps": [
+            1000000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.5
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1059000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "V is outside the times this answer has"
+    }
+  },
+  {
+    "name": "a quota made again within V's bucket is the newer incarnation's",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "w",
+        "field": "cpu_limit_cores"
+      }
+    },
+    "answers": {
+      "w": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-0",
+              "path": "/kubepods/pod0",
+              "made_again": 1,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/kubepods/pod0/a-new",
+                  "first": 1030000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 8.0,
+                        "covered": 0.5,
+                        "changed": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "subject": "/kubepods/pod0/b-old",
+                  "first": 940000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 2.0,
+                        "covered": 0.5,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": 8.0,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a count of 5,400 log lines over a range of 3,600 s, a second",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      },
+      "per_second": true
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 4600000000000,
+          "step_s": null,
+          "available_from": 0,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "count": 5400
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 5400
+                  },
+                  "left_out": {}
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 2800000000000,
+    "expect": {
+      "value": 1.5,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a count of 30 lines in V's bucket of 15 s, a second",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      },
+      "per_second": true
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "count": 75
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 45
+                  },
+                  "left_out": {}
+                },
+                {
+                  "values": {
+                    "count": 30
+                  },
+                  "left_out": {}
+                },
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1020000000000,
+    "expect": {
+      "value": 2.0,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a count in V's bucket of a group that gives no buckets",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {
+                "attr.route": "/a"
+              },
+              "values": {
+                "count": 75
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 45
+                  },
+                  "left_out": {}
+                },
+                {
+                  "values": {
+                    "count": 30
+                  },
+                  "left_out": {}
+                },
+                null,
+                null,
+                null
+              ]
+            },
+            {
+              "by": {
+                "attr.route": "/b"
+              },
+              "values": {
+                "count": 7
+              },
+              "left_out": {}
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1020000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "the answer gives no bucket of V's step for a group: what it counts there is not known"
+    }
+  },
+  {
+    "name": "a count in V's bucket of a group whose bucket there gives no count",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {
+                "attr.route": "/a"
+              },
+              "values": {
+                "count": 45
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 45
+                  },
+                  "left_out": {}
+                },
+                {
+                  "values": {},
+                  "left_out": {}
+                },
+                null,
+                null,
+                null
+              ]
+            },
+            {
+              "by": {
+                "attr.route": "/b"
+              },
+              "values": {
+                "count": 7
+              },
+              "left_out": {},
+              "buckets": [
+                null,
+                {
+                  "values": {
+                    "count": 7
+                  },
+                  "left_out": {}
+                },
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1020000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "the answer gives no count for a group in V's bucket: what it counts there is not known"
+    }
+  },
+  {
+    "name": "a count over the range of a group that gives no count",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "available_from": 0,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {
+                "attr.route": "/a"
+              },
+              "values": {
+                "count": 45
+              },
+              "left_out": {}
+            },
+            {
+              "by": {
+                "attr.route": "/b"
+              },
+              "values": {},
+              "left_out": {}
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "the answer gives no count for a group: what it counts there is not known"
+    }
+  },
+  {
+    "name": "a count in V's bucket where one group's bucket is null: it has no line there",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {
+                "attr.route": "/a"
+              },
+              "values": {
+                "count": 45
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 45
+                  },
+                  "left_out": {}
+                },
+                null,
+                null,
+                null,
+                null
+              ]
+            },
+            {
+              "by": {
+                "attr.route": "/b"
+              },
+              "values": {
+                "count": 7
+              },
+              "left_out": {},
+              "buckets": [
+                null,
+                {
+                  "values": {
+                    "count": 7
+                  },
+                  "left_out": {}
+                },
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1020000000000,
+    "expect": {
+      "value": 7,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a count in a bucket the range's end cuts to 10 s, a second",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      },
+      "per_second": true
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1040000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "count": 95
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 45
+                  },
+                  "left_out": {}
+                },
+                {
+                  "values": {
+                    "count": 30
+                  },
+                  "left_out": {}
+                },
+                {
+                  "values": {
+                    "count": 20
+                  },
+                  "left_out": {}
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1035000000000,
+    "expect": {
+      "value": 2.0,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a count in the bucket that begins where the range ends, a second",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      },
+      "per_second": true
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "count": 76
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 45
+                  },
+                  "left_out": {}
+                },
+                {
+                  "values": {
+                    "count": 30
+                  },
+                  "left_out": {}
+                },
+                null,
+                null,
+                {
+                  "values": {
+                    "count": 1
+                  },
+                  "left_out": {}
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "V's bucket covers no time"
+    }
+  },
+  {
+    "name": "per_second on a rate",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      },
+      "per_second": true
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.05,
+                0.1,
+                0.2
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "per_second divides a count of log lines by the seconds it was counted over: this figure reads a rate"
+    }
+  },
+  {
+    "name": "a share of 0.4 cores of a quota of 2, one workload",
+    "does": "share",
+    "figure": {
+      "value": {
+        "query": "w",
+        "field": "cpu_cores"
+      },
+      "unit": "cores"
+    },
+    "of": {
+      "value": {
+        "query": "w",
+        "field": "cpu_limit_cores"
+      },
+      "unit": "cores"
+    },
+    "answers": {
+      "w": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-0",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/pod0",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.4,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ],
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 2.0,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": 0.2,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a share of a number, with the figure's own state",
+    "does": "share",
+    "figure": {
+      "value": {
+        "query": "w",
+        "field": "cpu_cores"
+      },
+      "slow_above": 0.3
+    },
+    "of": 2,
+    "answers": {
+      "w": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-0",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/pod0",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.4,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ],
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 2.0,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": 0.2,
+      "state": "slow",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a share of one host's CPU of another host's quota",
+    "does": "share",
+    "figure": {
+      "value": {
+        "query": "cpu",
+        "field": "cpu_cores"
+      }
+    },
+    "of": {
+      "value": {
+        "query": "quota",
+        "field": "cpu_limit_cores"
+      }
+    },
+    "answers": {
+      "cpu": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "0123456789abcdef0123456789abcdef",
+              "kind": "pod",
+              "label": "backend-0",
+              "path": "/kubepods/pod0",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/kubepods/pod0",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 0.5,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      },
+      "quota": {
+        "kind": "workload-metrics",
+        "json": {
+          "at": 1000000000000,
+          "members_at": 1000000000000,
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "interval_ns": 60000000000,
+          "workload": {
+            "authority": "cluster:lab",
+            "kind": "K8s",
+            "namespace": "shop",
+            "name": "backend"
+          },
+          "charts": [
+            {
+              "producer": "fedcba9876543210fedcba9876543210",
+              "kind": "pod",
+              "label": "backend-1",
+              "path": "/kubepods/pod1",
+              "made_again": 0,
+              "state": "ok",
+              "incarnations": [
+                {
+                  "subject": "/kubepods/pod1",
+                  "first": 1000000000000,
+                  "cpu_from_processes": false,
+                  "series": {
+                    "cpu_limit_cores": [
+                      {
+                        "t": 1000000000000,
+                        "value": 2.0,
+                        "covered": 1.0,
+                        "changed": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "hosts": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "the figure and its whole have different contributors"
+    }
+  },
+  {
+    "name": "a share whose whole is 0",
+    "does": "share",
+    "figure": {
+      "value": {
+        "query": "failed"
+      }
+    },
+    "of": {
+      "value": {
+        "query": "all"
+      }
+    },
+    "answers": {
+      "failed": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      },
+      "all": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "the whole is 0 at V"
+    }
+  },
+  {
+    "name": "a share whose whole has no value",
+    "does": "share",
+    "figure": {
+      "value": {
+        "query": "failed"
+      }
+    },
+    "of": {
+      "value": {
+        "query": "all"
+      }
+    },
+    "answers": {
+      "failed": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.1,
+                0.1,
+                0.1
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      },
+      "all": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                1.0,
+                null,
+                1.0
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "the whole has no value: no value at V's step"
+    }
+  },
+  {
+    "name": "a share of two answers at different K",
+    "does": "share",
+    "figure": {
+      "value": {
+        "query": "failed"
+      }
+    },
+    "of": {
+      "value": {
+        "query": "all"
+      }
+    },
+    "answers": {
+      "failed": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                0.1,
+                0.1,
+                0.1
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      },
+      "all": {
+        "kind": "app-series",
+        "json": {
+          "k": 8,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "the figure and its whole were answered at different K, 7 and 8"
+    }
+  },
+  {
+    "name": "a count over a range that begins before the server's retention",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 4600000000000,
+          "step_s": null,
+          "available_from": 1600000000000,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "count": 5400
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 5400
+                  },
+                  "left_out": {}
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 2800000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "rows before the server's retention are gone: the range's total is not known"
+    }
+  },
+  {
+    "name": "a count in a bucket that begins before the server's retention",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 1018000000000,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "count": 75
+              },
+              "left_out": {},
+              "buckets": [
+                {
+                  "values": {
+                    "count": 45
+                  },
+                  "left_out": {}
+                },
+                {
+                  "values": {
+                    "count": 30
+                  },
+                  "left_out": {}
+                },
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1020000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "rows before the server's retention are gone: V's bucket is not whole"
+    }
+  },
+  {
+    "name": "a count in a bucket wholly before the server's retention",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "count"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 1030000000000,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "count": 30
+              },
+              "left_out": {},
+              "buckets": [
+                null,
+                null,
+                {
+                  "values": {
+                    "count": 30
+                  },
+                  "left_out": {}
+                },
+                null,
+                null
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1020000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "V is before what the server still holds"
+    }
+  },
+  {
+    "name": "a rate at a V before what the server still holds",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      }
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 1090000000000,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                null,
+                null,
+                0.2
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1060000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "V is before what the server still holds"
+    }
+  },
+  {
+    "name": "a rate at a V the server still holds, in a range that begins before",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "a"
+      }
+    },
+    "answers": {
+      "a": {
+        "kind": "app-series",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1120000000000,
+          "step_s": 60,
+          "available_from": 1090000000000,
+          "steps": [
+            1000000000000,
+            1060000000000,
+            1120000000000
+          ],
+          "series": [
+            {
+              "labels": {},
+              "values": [
+                null,
+                null,
+                0.2
+              ]
+            }
+          ],
+          "refused": [],
+          "ties": []
+        },
+        "fn": "rate"
+      }
+    },
+    "v": 1120000000000,
+    "expect": {
+      "value": 0.2,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a p95 over the range with rows left out, their field not a number",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "quantile:attr.duration_ms:0.95"
+      },
+      "slow_above": 1000
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": null,
+          "available_from": 0,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "quantile:attr.duration_ms:0.95"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "quantile:attr.duration_ms:0.95": 120.0
+              },
+              "left_out": {
+                "quantile:attr.duration_ms:0.95": 99
+              },
+              "buckets": [
+                {
+                  "values": {
+                    "quantile:attr.duration_ms:0.95": 120.0
+                  },
+                  "left_out": {
+                    "quantile:attr.duration_ms:0.95": 99
+                  }
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "99 lines left out: their field was not a number"
+    }
+  },
+  {
+    "name": "a p95 over the range with every row left out, their field not a number",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "quantile:attr.duration_ms:0.95"
+      },
+      "slow_above": 1000
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": null,
+          "available_from": 0,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "quantile:attr.duration_ms:0.95"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "quantile:attr.duration_ms:0.95": null
+              },
+              "left_out": {
+                "quantile:attr.duration_ms:0.95": 99
+              },
+              "buckets": [
+                {
+                  "values": {
+                    "quantile:attr.duration_ms:0.95": null
+                  },
+                  "left_out": {
+                    "quantile:attr.duration_ms:0.95": 99
+                  }
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "99 lines left out: their field was not a number"
+    }
+  },
+  {
+    "name": "an avg in V's bucket with a row left out",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "avg:attr.duration_ms"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "avg:attr.duration_ms"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "avg:attr.duration_ms": 30.0
+              },
+              "left_out": {
+                "avg:attr.duration_ms": 1
+              },
+              "buckets": [
+                {
+                  "values": {
+                    "avg:attr.duration_ms": 20.0
+                  },
+                  "left_out": {
+                    "avg:attr.duration_ms": 0
+                  }
+                },
+                {
+                  "values": {
+                    "avg:attr.duration_ms": 40.0
+                  },
+                  "left_out": {
+                    "avg:attr.duration_ms": 1
+                  }
+                },
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1020000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "1 line left out: their field was not a number"
+    }
+  },
+  {
+    "name": "an avg in V's bucket with every row left out",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "avg:attr.duration_ms"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "avg:attr.duration_ms"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "avg:attr.duration_ms": 30.0
+              },
+              "left_out": {
+                "avg:attr.duration_ms": 3
+              },
+              "buckets": [
+                {
+                  "values": {
+                    "avg:attr.duration_ms": 20.0
+                  },
+                  "left_out": {
+                    "avg:attr.duration_ms": 0
+                  }
+                },
+                {
+                  "values": {
+                    "avg:attr.duration_ms": null
+                  },
+                  "left_out": {
+                    "avg:attr.duration_ms": 3
+                  }
+                },
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1020000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": true,
+      "why": "3 lines left out: their field was not a number"
+    }
+  },
+  {
+    "name": "an avg in V's bucket with none left out, when the range has some",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines",
+        "field": "avg:attr.duration_ms"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": 15,
+          "available_from": 0,
+          "steps": [
+            1000000000000,
+            1015000000000,
+            1030000000000,
+            1045000000000,
+            1060000000000
+          ],
+          "aggs": [
+            "avg:attr.duration_ms"
+          ],
+          "groups": [
+            {
+              "by": {},
+              "values": {
+                "avg:attr.duration_ms": 30.0
+              },
+              "left_out": {
+                "avg:attr.duration_ms": 1
+              },
+              "buckets": [
+                {
+                  "values": {
+                    "avg:attr.duration_ms": 20.0
+                  },
+                  "left_out": {
+                    "avg:attr.duration_ms": 0
+                  }
+                },
+                {
+                  "values": {
+                    "avg:attr.duration_ms": 40.0
+                  },
+                  "left_out": {
+                    "avg:attr.duration_ms": 1
+                  }
+                },
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1005000000000,
+    "expect": {
+      "value": 20.0,
+      "state": "fine",
+      "incomplete": false,
+      "why": null
+    }
+  },
+  {
+    "name": "a count from an answer that gives no groups",
+    "does": "read",
+    "figure": {
+      "value": {
+        "query": "lines"
+      }
+    },
+    "answers": {
+      "lines": {
+        "kind": "log-stats",
+        "json": {
+          "k": 7,
+          "from": 1000000000000,
+          "to": 1060000000000,
+          "step_s": null,
+          "available_from": 0,
+          "steps": [
+            1000000000000
+          ],
+          "aggs": [
+            "count"
+          ],
+          "truncated": false,
+          "ties": []
+        }
+      }
+    },
+    "v": 1000000000000,
+    "expect": {
+      "value": null,
+      "state": "unknown",
+      "incomplete": false,
+      "why": "the answer gives no groups"
+    }
+  }
+]

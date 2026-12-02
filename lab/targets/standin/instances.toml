@@ -1,0 +1,34 @@
+# The stand-in's instances, for `infr-lab standin` and `infr-lab standin-check` (lab/tests/projects.sh).
+# Each is a web service, its store and a jobs service, sending OTLP straight to the lab server
+# with its own token: standin and other each for its project, gate-loose for none. Paths are the
+# repository's.
+otlp = "https://127.0.0.1:4318"
+ca = "lab/runs/server/data/ca.pem"
+duration_s = 180
+rate = 6.0
+
+[[instance]]
+name = "standin"
+project = "standin"
+web = { service = "standin-web", listen = "127.0.0.1:7591" }
+store = { service = "standin-store", listen = "127.0.0.1:7592" }
+jobs = { service = "standin-jobs" }
+token_file = "lab/runs/projects/standin.token"
+seed = 1
+
+[[instance]]
+name = "other"
+project = "other"
+web = { service = "other-web", listen = "127.0.0.1:7593" }
+store = { service = "other-store", listen = "127.0.0.1:7594" }
+jobs = { service = "other-jobs" }
+token_file = "lab/runs/projects/other.token"
+seed = 2
+
+[[instance]]
+name = "gate-loose"
+web = { service = "loose-web", listen = "127.0.0.1:7595" }
+store = { service = "loose-store", listen = "127.0.0.1:7596" }
+jobs = { service = "loose-jobs" }
+token_file = "lab/runs/projects/gate-loose.token"
+seed = 3

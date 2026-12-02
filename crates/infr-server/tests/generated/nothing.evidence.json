@@ -1,0 +1,57 @@
+{
+  "project": "nothing",
+  "project_version": 1,
+  "k": 900,
+  "from_ns": 1800000000000000000,
+  "to_ns": 1800003600000000000,
+  "parts": [
+    {
+      "id": "api",
+      "is": "source",
+      "state": null,
+      "counters": [
+        {
+          "name": "http_server_requests_total",
+          "route_key": "http.route",
+          "status_key": "http.response.status_code",
+          "routes": [
+            "/",
+            "/cart",
+            "/checkout",
+            "/healthz"
+          ],
+          "health_routes": [
+            "/healthz"
+          ],
+          "increase": 9.0
+        }
+      ],
+      "histograms": [],
+      "logs": {
+        "lines": 6,
+        "route_field": "attr.http.route",
+        "duration_field": null,
+        "event_name": null
+      },
+      "spans": {
+        "traces": 3
+      },
+      "clients": null,
+      "gpu": []
+    },
+    {
+      "id": "db",
+      "is": "none",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    }
+  ],
+  "edges": [],
+  "complete": true,
+  "said": []
+}

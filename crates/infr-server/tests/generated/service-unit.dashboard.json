@@ -1,0 +1,117 @@
+{
+  "panels": [
+    {
+      "grid": {
+        "h": 5,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": "cpu",
+      "options": {
+        "series": [
+          {
+            "field": "cpu_cores",
+            "label": "CPU used",
+            "query": "used"
+          }
+        ],
+        "unit": "cores"
+      },
+      "queries": [
+        {
+          "id": "used",
+          "kind": "workload-metrics",
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "nightly.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "CPU",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": "memory",
+      "options": {
+        "series": [
+          {
+            "field": "memory_working_set_bytes",
+            "label": "memory in use",
+            "query": "used"
+          }
+        ],
+        "unit": "bytes"
+      },
+      "queries": [
+        {
+          "id": "used",
+          "kind": "workload-metrics",
+          "workload": {
+            "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+            "kind": "Unit",
+            "name": "nightly.service",
+            "namespace": "-"
+          }
+        }
+      ],
+      "title": "Memory",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "id": "sources",
+      "options": {
+        "columns": [
+          {
+            "field": "service",
+            "title": "Service"
+          },
+          {
+            "field": "sender",
+            "title": "Sender"
+          },
+          {
+            "field": "signals",
+            "title": "Signals"
+          },
+          {
+            "field": "rows",
+            "title": "Rows"
+          },
+          {
+            "field": "tie",
+            "title": "Tied to, or why not"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "sources",
+          "kind": "sources"
+        }
+      ],
+      "title": "Sources, and why each is tied or not",
+      "type": "table"
+    }
+  ],
+  "project": "everything",
+  "schema": "infrensic.dashboard/1",
+  "time": {
+    "default": "1h"
+  },
+  "title": "nightly.service"
+}

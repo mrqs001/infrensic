@@ -1,0 +1,33 @@
+{
+  "panels": [
+    {
+      "grid": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": "gpu",
+      "queries": [
+        {
+          "by": [
+            "label.gpu"
+          ],
+          "fn": "max",
+          "id": "gpu",
+          "kind": "app-series",
+          "name": "gpu_utilization",
+          "part": "trainer"
+        }
+      ],
+      "title": "GPU, by device",
+      "type": "timeseries"
+    }
+  ],
+  "project": "gpu",
+  "schema": "infrensic.dashboard/1",
+  "time": {
+    "default": "1h"
+  },
+  "title": "Trainer"
+}

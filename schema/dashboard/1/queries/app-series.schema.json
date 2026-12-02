@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/queries/app-series.schema.json",
+  "title": "An app metric over time",
+  "description": "Each stream rolled up at each step, then combined by group, as VictoriaMetrics answers it. The page gives the time range, V and K; a query never names them.",
+  "x-binding": {
+    "route": "/v1/app/series",
+    "fields": [
+      {
+        "from": "name",
+        "to": "name",
+        "how": "once",
+        "type": "text"
+      },
+      {
+        "from": "fn",
+        "to": "fn",
+        "how": "once",
+        "type": "enum"
+      },
+      {
+        "from": "q",
+        "to": "q",
+        "how": "once",
+        "type": "number"
+      },
+      {
+        "from": "agg",
+        "to": "agg",
+        "how": "once",
+        "type": "enum"
+      },
+      {
+        "from": "topk",
+        "to": "topk",
+        "how": "once",
+        "type": "number"
+      },
+      {
+        "from": "window_s",
+        "to": "window_s",
+        "how": "once",
+        "type": "number"
+      },
+      {
+        "from": "part",
+        "to": "part",
+        "how": "once",
+        "type": "text"
+      },
+      {
+        "from": "by",
+        "to": "by",
+        "how": "repeated",
+        "type": "text"
+      },
+      {
+        "from": "where",
+        "to": "where",
+        "how": "repeated",
+        "type": "condition"
+      },
+      {
+        "from": "or",
+        "to": "or",
+        "how": "repeated",
+        "type": "condition"
+      },
+      {
+        "from": "workload",
+        "to": "workload",
+        "how": "workload-joined",
+        "type": "workload"
+      }
+    ],
+    "page": [
+      "from",
+      "to",
+      "k",
+      "project",
+      "project_version"
+    ],
+    "step": "required",
+    "v": null
+  },
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "The metric's name, or ~REGEX for a pattern."
+    },
+    "fn": {
+      "enum": [
+        "rate",
+        "increase",
+        "last",
+        "avg",
+        "min",
+        "max",
+        "quantile",
+        "count_rate",
+        "bucket_rate"
+      ],
+      "description": "rate unless said. quantile needs q; bucket_rate is what a heatmap reads."
+    },
+    "q": {
+      "$ref": "../dashboard.schema.json#/$defs/number",
+      "description": "The quantile fn=quantile gives, such as 0.95."
+    },
+    "agg": {
+      "enum": [
+        "sum",
+        "max",
+        "min",
+        "avg",
+        "none"
+      ],
+      "description": "How the streams of a group are combined: sum unless said; none keeps every stream apart."
+    },
+    "topk": {
+      "$ref": "../dashboard.schema.json#/$defs/integer",
+      "description": "The k largest series at each step."
+    },
+    "window_s": {
+      "$ref": "../dashboard.schema.json#/$defs/number",
+      "description": "The window each step reads, in seconds: the step unless said."
+    },
+    "part": {
+      "$ref": "../dashboard.schema.json#/$defs/name",
+      "description": "Only the rows of this part of the dashboard's project."
+    },
+    "by": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "../dashboard.schema.json#/$defs/field"
+      },
+      "description": "The keys a group is made by: label.KEY, resource.KEY or __name__."
+    },
+    "where": {
+      "$ref": "../dashboard.schema.json#/$defs/conditions",
+      "description": "Conditions that all hold: label.KEY, attr.KEY, resource.KEY or a row's own field, an operator, and a value."
+    },
+    "or": {
+      "$ref": "../dashboard.schema.json#/$defs/conditions",
+      "description": "Conditions of which at least one holds."
+    },
+    "workload": {
+      "$ref": "../dashboard.schema.json#/$defs/workload",
+      "description": "Only the sources tied to this workload, as the map names it."
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "examples": [
+    {
+      "id": "requests",
+      "kind": "app-series",
+      "name": "http_requests_total",
+      "fn": "rate",
+      "where": [
+        "label.route=/a"
+      ]
+    }
+  ]
+}

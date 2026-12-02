@@ -1,0 +1,6 @@
+# Nothing is injected.
+id = "control-quiet-2"
+version = 1
+target = "systemd-shop"
+split = "sealed"
+is_control = true

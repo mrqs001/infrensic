@@ -1,0 +1,333 @@
+/* Hosts and Ports: what each shows spans the view. On theme.css's tokens; a state
+   colour (--unseen) marks a host or a figure counted out, and nothing else. */
+
+.view-hosts .hosts-view,
+.view-ports .ports {
+  max-width: none;
+  padding: 0.9rem 1.25rem 2.5rem;
+}
+
+.hosts-view .scope-line,
+.ports .scope-line {
+  margin: 0 0 0.7rem;
+  font-size: 13px;
+}
+
+/* A project that names no host: why, and where its telemetry is, as one panel across the view. */
+.no-hosts {
+  grid-column: 1 / -1;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--ink-3);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.no-hosts p {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.no-hosts .no-hosts-why {
+  font-size: 16px;
+  font-weight: 500;
+  margin-bottom: 0.3rem;
+}
+
+/* The combined strip: four instruments across the view, ruled apart, a counted-out one marked. */
+.hosts-view .strip {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--panel);
+  margin-bottom: 1rem;
+}
+
+.hosts-view .strip .tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.hosts-view .strip .tile {
+  padding: 0.75rem 1rem 0.65rem;
+}
+
+.hosts-view .strip .tile:nth-child(3n) {
+  border-right: 1px solid var(--rule);
+}
+
+.hosts-view .strip .tile:last-child {
+  border-right: none;
+}
+
+.hosts-view .strip .tile .figure {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile.short {
+  box-shadow: inset 3px 0 0 var(--unseen);
+}
+
+/* Each host at V, and the namespace tables: the view's width, columns at fixed shares. */
+.glance-wrap {
+  overflow-x: auto;
+  margin-bottom: 1.25rem;
+}
+
+table.hosts-glance {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+table.hosts-glance caption,
+.ports .sockets caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 0 0 0.35rem;
+}
+
+table.hosts-glance th[scope="row"] {
+  font-weight: 600;
+  text-align: left;
+}
+
+table.hosts-glance tr.missing th[scope="row"] {
+  box-shadow: inset 3px 0 0 var(--unseen);
+  padding-left: 0.6rem;
+}
+
+table.hosts-glance .glance-none {
+  text-align: left;
+}
+
+.namespaces {
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.namespaces-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.namespaces-head p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.hosts-view .leaders > *,
+.hosts-view .leaders table,
+.hosts-view table.by-namespace {
+  width: 100%;
+}
+
+.hosts-view .leaders table {
+  table-layout: fixed;
+}
+
+.hosts-view .leaders table th:first-child,
+.hosts-view .leaders table td:first-child {
+  width: 50%;
+  overflow-wrap: anywhere;
+}
+
+/* One host: its head, its own four charts across, its devices two by two. */
+.hosts-view .host-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+}
+
+.hosts-view .host-head .quiet {
+  flex-basis: 100%;
+  margin: 0.1rem 0 0.3rem;
+}
+
+.host-whole {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.host-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1.5rem;
+}
+
+.host-devices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 1.5rem;
+}
+
+.device-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1.5rem;
+}
+
+.hosts-view table.mounts {
+  width: 100%;
+  max-width: none;
+}
+
+@media (min-width: 1700px) {
+  .host-charts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .host-devices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .hosts-view .strip .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hosts-view .strip .tile:nth-child(2n) {
+    border-right: none;
+  }
+  .hosts-view .strip .tile:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--rule);
+  }
+  .host-charts,
+  .device-charts {
+    grid-template-columns: 1fr;
+  }
+  /* Each host's agent and last scan are said in its own section below. */
+  table.hosts-glance .wide-only {
+    display: none;
+  }
+}
+
+/* Ports: one table per host, its columns aligned across hosts; what changed beside them. */
+.ports {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 1.75rem;
+  align-items: start;
+}
+
+.ports > .scope-line,
+.ports > .coverage-line,
+.ports > .problem,
+.ports > .held {
+  grid-column: 1 / -1;
+}
+
+.ports .coverage-line {
+  margin: 0 0 0.9rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.ports .coverage-line .coverage {
+  margin: 0;
+}
+
+.ports .sockets section + section {
+  margin-top: 1rem;
+}
+
+.ports .sockets h2 {
+  margin-top: 0;
+}
+
+.ports .table-wrap {
+  overflow-x: auto;
+}
+
+.ports .sockets table {
+  width: 100%;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.ports .sockets col.c-port {
+  width: 4.5rem;
+}
+
+.ports .sockets col.c-address {
+  width: 12rem;
+}
+
+.ports .sockets col.c-network {
+  width: 9rem;
+}
+
+.ports .sockets col.c-seen {
+  width: 7rem;
+}
+
+.ports .sockets col.c-unit {
+  width: 11rem;
+}
+
+.ports .sockets td {
+  overflow-wrap: anywhere;
+}
+
+.ports .changes {
+  margin-top: 1.4rem;
+  padding-top: 0.1rem;
+}
+
+.ports .changes h2 {
+  margin-top: 0;
+}
+
+.ports .changes h3 {
+  margin: 0.7rem 0 0.1rem;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ports .changes ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.ports .changes li {
+  padding: 0.15rem 0;
+}
+
+.ports .outside {
+  color: var(--ink-2);
+}
+
+@media (min-width: 1240px) {
+  .ports {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+  .ports .changes {
+    margin-top: 0;
+    border-left: 1px solid var(--rule);
+    padding-left: 1.25rem;
+    align-self: stretch;
+  }
+}
+
+/* At a phone's width: port, address, holders and whether it is there; the network and the unit
+   file are for a wider view. */
+@media (max-width: 760px) {
+  .ports .sockets table {
+    table-layout: auto;
+  }
+  .ports .sockets col.c-port,
+  .ports .sockets col.c-address,
+  .ports .sockets col.c-network,
+  .ports .sockets col.c-seen,
+  .ports .sockets col.c-unit {
+    width: auto;
+  }
+  .ports .sockets .wide-only {
+    display: none;
+  }
+}

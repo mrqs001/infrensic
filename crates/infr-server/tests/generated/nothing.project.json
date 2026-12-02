@@ -1,0 +1,18 @@
+{
+  "schema": "infrensic.project/1",
+  "name": "nothing",
+  "title": "Nothing",
+  "parts": [
+    {
+      "id": "api",
+      "source": {
+        "service.name": "shop-api"
+      }
+    },
+    {
+      "id": "db",
+      "title": "Database"
+    }
+  ],
+  "landing": "overview"
+}

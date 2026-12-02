@@ -1,0 +1,5 @@
+# board-edit: the landing in edit mode, a panel picked up
+address $address
+settle settled
+click role=button[name="Edit"s]
+click [data-panel=failed] .panel-grip

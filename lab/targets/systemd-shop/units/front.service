@@ -1,0 +1,11 @@
+[Unit]
+Description=Shop front: takes requests and calls mid
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/infr-lab traffic serve --name front --instance front-1 --listen 0.0.0.0:7001 --upstream http://10.77.0.32:7002 --access-log /var/log/shop/front.access.log
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

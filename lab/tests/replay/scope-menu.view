@@ -1,0 +1,5 @@
+# scope-menu: the scope menu, open over Services of everything
+address ?view=services&$held
+settle settled
+click [data-testid=scope]
+opens .nav .menu

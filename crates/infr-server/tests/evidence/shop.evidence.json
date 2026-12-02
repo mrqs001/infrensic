@@ -1,0 +1,104 @@
+{
+  "project": "shop",
+  "project_version": 1,
+  "k": 36,
+  "from_ns": 1800000000000000000,
+  "to_ns": 1800000300000000000,
+  "parts": [
+    {
+      "id": "api",
+      "is": "source",
+      "state": null,
+      "counters": [
+        {
+          "name": "http_server_requests_total",
+          "route_key": "http.route",
+          "status_key": "http.response.status_code",
+          "routes": [
+            "/api/orders",
+            "/healthz",
+            "/metrics"
+          ],
+          "health_routes": [
+            "/healthz",
+            "/metrics"
+          ],
+          "increase": 16.0
+        }
+      ],
+      "histograms": [
+        {
+          "name": "http_server_request_duration_seconds",
+          "unit": "s",
+          "route_key": null,
+          "status_key": null,
+          "count": 100.0,
+          "p95": 0.5
+        }
+      ],
+      "logs": {
+        "lines": 12,
+        "route_field": "attr.http.route",
+        "duration_field": {
+          "field": "attr.duration_ms",
+          "unit": "ms"
+        },
+        "event_name": "request"
+      },
+      "spans": {
+        "traces": 10
+      },
+      "clients": {
+        "field": "attr.client.address",
+        "distinct": 3,
+        "geo_field": null
+      },
+      "gpu": []
+    },
+    {
+      "id": "worker",
+      "is": "source",
+      "state": null,
+      "counters": [
+        {
+          "name": "http_requests_total",
+          "route_key": "route",
+          "status_key": "status_code",
+          "routes": [
+            "/jobs"
+          ],
+          "health_routes": [],
+          "increase": 4.0
+        }
+      ],
+      "histograms": [],
+      "logs": {
+        "lines": 3,
+        "route_field": null,
+        "duration_field": null,
+        "event_name": null
+      },
+      "spans": {
+        "traces": 9
+      },
+      "clients": null,
+      "gpu": []
+    },
+    {
+      "id": "stage",
+      "is": "none",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    }
+  ],
+  "edges": [],
+  "complete": true,
+  "said": [
+    "the traces of part api were cut at 10: it sent at least 10, and a reading asks no more than 10"
+  ]
+}

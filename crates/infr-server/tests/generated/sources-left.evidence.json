@@ -1,0 +1,88 @@
+{
+  "complete": true,
+  "edges": [],
+  "from_ns": 1795793590000000000,
+  "k": 72834,
+  "parts": [
+    {
+      "clients": {
+        "distinct": 7,
+        "field": "attr.client_ip",
+        "geo_field": "attr.geo.country.iso_code"
+      },
+      "counters": [
+        {
+          "health_routes": [
+            "/healthz",
+            "/readyz"
+          ],
+          "increase": 28798.0,
+          "name": "orchard_http_server_requests_total",
+          "route_key": "route",
+          "routes": [
+            "/api/customers/{id}",
+            "/api/orders",
+            "/api/search",
+            "/healthz",
+            "/lab/{slug}",
+            "/readyz"
+          ],
+          "status_key": "status_code"
+        }
+      ],
+      "gpu": [],
+      "histograms": [
+        {
+          "count": 28798.0,
+          "name": "orchard_http_server_request_duration_seconds",
+          "p95": 1.4430501316106115,
+          "route_key": "route",
+          "status_key": "status_code",
+          "unit": "s"
+        }
+      ],
+      "id": "backend",
+      "is": "workload",
+      "logs": {
+        "duration_field": {
+          "field": "attr.duration_ms",
+          "unit": "ms"
+        },
+        "event_name": null,
+        "lines": 29414,
+        "route_field": "attr.route"
+      },
+      "spans": {
+        "traces": 10
+      },
+      "state": "running"
+    },
+    {
+      "clients": {
+        "distinct": 7,
+        "field": "attr.client_ip",
+        "geo_field": "attr.geo.country.iso_code"
+      },
+      "counters": [],
+      "gpu": [],
+      "histograms": [],
+      "id": "frontend",
+      "is": "workload",
+      "logs": {
+        "duration_field": {
+          "field": "attr.request_time",
+          "unit": "s"
+        },
+        "event_name": null,
+        "lines": 10303,
+        "route_field": "attr.route"
+      },
+      "spans": null,
+      "state": "running"
+    }
+  ],
+  "project": "orchard",
+  "project_version": 2,
+  "said": [],
+  "to_ns": 1795797190000000000
+}

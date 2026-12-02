@@ -1,0 +1,646 @@
+{
+  "panels": [
+    {
+      "grid": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": "flow",
+      "options": {
+        "edges": [
+          {
+            "from_part": "web",
+            "to_part": "store"
+          }
+        ],
+        "parts": [
+          {
+            "figures": [
+              {
+                "label": "requests a second",
+                "tone": "traffic",
+                "unit": "req/s",
+                "value": {
+                  "query": "web-rate"
+                }
+              },
+              {
+                "label": "p95",
+                "slow_above": 1,
+                "unit": "s",
+                "value": {
+                  "query": "web-p95"
+                }
+              },
+              {
+                "failing_above": 0.05,
+                "label": "failed with 5xx",
+                "unit": "%",
+                "value": {
+                  "ratio": [
+                    "web-failed",
+                    "web-rate"
+                  ]
+                }
+              }
+            ],
+            "opens": [
+              "web-lines",
+              "answered",
+              "failures",
+              "slowest"
+            ],
+            "part": "web",
+            "x": 0,
+            "y": 26
+          },
+          {
+            "part": "store",
+            "x": 272,
+            "y": 51
+          },
+          {
+            "part": "landing",
+            "x": 543,
+            "y": 0
+          },
+          {
+            "part": "curated",
+            "x": 543,
+            "y": 102
+          },
+          {
+            "part": "output",
+            "x": 815,
+            "y": 51
+          }
+        ]
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "web-rate",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "quantile",
+          "id": "web-p95",
+          "kind": "app-series",
+          "name": "standin_http_server_request_duration_seconds",
+          "part": "web",
+          "q": 0.95,
+          "where": [
+            "label.route!~/healthz"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "rate",
+          "id": "web-failed",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz",
+            "label.status=~5.."
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Stand-in",
+      "type": "living-drawing"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 8
+      },
+      "id": "requests",
+      "options": {
+        "area": {
+          "query": "rate"
+        },
+        "figure": {
+          "tone": "traffic",
+          "unit": "req/s",
+          "value": {
+            "query": "rate"
+          }
+        }
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Requests a second",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 8
+      },
+      "id": "latency",
+      "options": {
+        "also": [
+          {
+            "label": "half under",
+            "unit": "s",
+            "value": {
+              "query": "p50"
+            }
+          }
+        ],
+        "area": {
+          "query": "p95"
+        },
+        "figure": {
+          "slow_above": 1,
+          "unit": "s",
+          "value": {
+            "query": "p95"
+          }
+        }
+      },
+      "queries": [
+        {
+          "fn": "quantile",
+          "id": "p95",
+          "kind": "app-series",
+          "name": "standin_http_server_request_duration_seconds",
+          "part": "web",
+          "q": 0.95,
+          "where": [
+            "label.route!~/healthz",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "quantile",
+          "id": "p50",
+          "kind": "app-series",
+          "name": "standin_http_server_request_duration_seconds",
+          "part": "web",
+          "q": 0.5,
+          "where": [
+            "label.route!~/healthz",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Slowest 5% wait over",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 8
+      },
+      "id": "failed",
+      "options": {
+        "figure": {
+          "failing_above": 0.05,
+          "unit": "%",
+          "value": {
+            "ratio": [
+              "failed",
+              "rate"
+            ]
+          }
+        },
+        "of": 1
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz",
+            "label.status=~5..",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Failed with 5xx",
+      "type": "ring"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 8
+      },
+      "id": "people",
+      "options": {
+        "figure": {
+          "label": "client addresses in the range",
+          "tone": "traffic",
+          "value": {
+            "query": "clients"
+          }
+        }
+      },
+      "queries": [
+        {
+          "agg": [
+            "count_distinct:attr.client_ip"
+          ],
+          "id": "clients",
+          "kind": "log-stats"
+        }
+      ],
+      "title": "People in the range",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 12
+      },
+      "id": "answered",
+      "options": {
+        "series": [
+          {
+            "label": "answered, 2xx to 4xx",
+            "query": "answered",
+            "state": "fine"
+          },
+          {
+            "label": "failed, 5xx",
+            "query": "failed",
+            "state": "failing"
+          }
+        ],
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "answered",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz",
+            "label.status!~5..",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz",
+            "label.status=~5..",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Answered and failed, a second",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 6,
+        "w": 8,
+        "x": 8,
+        "y": 12
+      },
+      "id": "failures",
+      "options": {
+        "series": [
+          {
+            "label": "client",
+            "query": "client"
+          },
+          {
+            "label": "server",
+            "query": "server"
+          }
+        ],
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.status"
+          ],
+          "fn": "rate",
+          "id": "client",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz",
+            "label.status=~4..",
+            "label.route=$route"
+          ],
+          "window_s": 300
+        },
+        {
+          "by": [
+            "label.status"
+          ],
+          "fn": "rate",
+          "id": "server",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "part": "web",
+          "where": [
+            "label.route!~/healthz",
+            "label.status=~5..",
+            "label.route=$route"
+          ],
+          "window_s": 300
+        }
+      ],
+      "title": "Errors by status, a second",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 6,
+        "w": 8,
+        "x": 16,
+        "y": 12
+      },
+      "id": "route-latency",
+      "options": {
+        "unit": "s"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.route"
+          ],
+          "fn": "quantile",
+          "id": "p95",
+          "kind": "app-series",
+          "name": "standin_http_server_request_duration_seconds",
+          "part": "web",
+          "q": 0.95,
+          "where": [
+            "label.route!~/healthz"
+          ],
+          "window_s": 300
+        }
+      ],
+      "title": "p95 by route",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": "slowest",
+      "options": {
+        "limit": 6,
+        "slow_above": 1000,
+        "unit": "ms"
+      },
+      "queries": [
+        {
+          "agg": [
+            "quantile:attr.duration_ms:0.95"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "id": "by-route",
+          "kind": "log-stats",
+          "limit": 20,
+          "part": "web",
+          "sort": "quantile:attr.duration_ms:0.95:desc",
+          "where": [
+            "attr.route?",
+            "attr.route!~/healthz",
+            "attr.duration_ms>=0"
+          ]
+        }
+      ],
+      "title": "Slowest routes, p95",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "id": "routes",
+      "options": {
+        "limit": 6,
+        "tone": "traffic"
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "id": "by-route",
+          "kind": "log-stats",
+          "limit": 20,
+          "part": "web",
+          "sort": "count:desc",
+          "where": [
+            "attr.route?",
+            "attr.route!~/healthz"
+          ]
+        }
+      ],
+      "title": "Most used routes",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 23
+      },
+      "id": "places",
+      "options": {
+        "by": "country",
+        "unit": "requests"
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "by": [
+            "attr.geo.country.iso_code"
+          ],
+          "id": "countries",
+          "kind": "log-stats",
+          "limit": 250,
+          "part": "web",
+          "sort": "count:desc",
+          "where": [
+            "attr.route?"
+          ]
+        }
+      ],
+      "title": "Where people are",
+      "type": "geo"
+    },
+    {
+      "grid": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 23
+      },
+      "id": "slowest-requests",
+      "options": {
+        "opens": [
+          "request"
+        ]
+      },
+      "queries": [
+        {
+          "id": "slowest",
+          "kind": "traces",
+          "limit": 20,
+          "order": "duration",
+          "part": "web",
+          "where": [
+            "name!~(/healthz)$"
+          ]
+        }
+      ],
+      "title": "Slowest requests",
+      "type": "table"
+    },
+    {
+      "drawer": true,
+      "grid": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": "request",
+      "queries": [
+        {
+          "id": "trace",
+          "kind": "trace",
+          "trace_id": "$trace"
+        }
+      ],
+      "title": "The request",
+      "type": "trace"
+    },
+    {
+      "drawer": true,
+      "grid": {
+        "h": 12,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": "web-lines",
+      "options": {
+        "fields": [
+          "attr.route",
+          "attr.duration_ms"
+        ]
+      },
+      "queries": [
+        {
+          "id": "lines",
+          "kind": "app-logs",
+          "limit": 200,
+          "part": "web"
+        }
+      ],
+      "title": "Lines of web",
+      "type": "logs"
+    }
+  ],
+  "project": "standin",
+  "schema": "infrensic.dashboard/1",
+  "time": {
+    "default": "1h"
+  },
+  "title": "Stand-in",
+  "variables": [
+    {
+      "any": true,
+      "name": "route",
+      "query": {
+        "kind": "label-values",
+        "label": "route",
+        "metric": "standin_http_server_requests_total",
+        "part": "web"
+      },
+      "title": "Route"
+    },
+    {
+      "name": "trace",
+      "query": {
+        "field": "trace_id",
+        "kind": "log-values",
+        "part": "web"
+      },
+      "title": "Request"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "infrensic.project/1",
+  "name": "quiet-shared",
+  "title": "Quiet shared",
+  "parts": [
+    {
+      "id": "api",
+      "source": {
+        "service.name": "shop-api"
+      }
+    },
+    {
+      "id": "shared",
+      "source": {
+        "service.name": "shared-cache"
+      },
+      "from_any_sender": true
+    }
+  ],
+  "landing": "overview"
+}

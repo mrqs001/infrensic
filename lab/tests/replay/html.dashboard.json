@@ -1,0 +1,42 @@
+{
+  "schema": "infrensic.dashboard/1",
+  "title": "Requests by route, drawn by the panel",
+  "project": "orchard",
+  "time": {
+    "default": "1h"
+  },
+  "panels": [
+    {
+      "id": "routes",
+      "type": "html",
+      "title": "Requests by route: the panel's own script",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 10
+      },
+      "options": {
+        "html": "<style>\n:root { --ink: #e9eef5; --ink-2: #b3bdc9; --ink-3: #8b97a6; --grid: #1c2430; --bar: #a78bfa; }\nhtml, body { height: 100%; margin: 0; }\nbody { display: flex; flex-direction: column; font: 12px/1.3 system-ui, sans-serif; color: var(--ink-2); }\n#head { display: flex; justify-content: space-between; gap: 12px; padding: 0 0 6px; font-size: 11px; color: var(--ink-3); }\n#total { color: var(--ink); font-variant-numeric: tabular-nums; }\n#bars { flex: 1 1 0; min-height: 0; width: 100%; display: block; }\n#bars .name { fill: var(--ink-2); }\n#bars .value { fill: var(--ink); font-variant-numeric: tabular-nums; }\n#bars .track { fill: var(--grid); }\n#bars .fill { fill: var(--bar); }\n#bars g:hover .name, #bars g:hover .value { fill: #fff; }\n#said { margin: 0; color: var(--ink-2); }\n</style>\n<div id=\"head\"><span id=\"what\"></span><span id=\"total\"></span></div>\n<p id=\"said\" hidden></p>\n<svg id=\"bars\" role=\"img\" data-query=\"by-route\" data-field=\"attr.route\" data-agg=\"count\" data-noun=\"requests\" data-what=\"Requests by route, over the range\"></svg>\n<script>\n(() => {\n  const svg = document.getElementById(\"bars\");\n  const { query, field, agg, noun, what } = svg.dataset;\n  document.getElementById(\"what\").textContent = what;\n  svg.setAttribute(\"aria-label\", what);\n  const NS = \"http://www.w3.org/2000/svg\";\n  const el = (name, attrs, text) => {\n    const e = document.createElementNS(NS, name);\n    for (const k in attrs) e.setAttribute(k, attrs[k]);\n    if (text !== undefined) e.textContent = text;\n    return e;\n  };\n  const count = (x) => Math.round(x).toLocaleString(\"en-US\");\n  // A bar square at its baseline and rounded at its end.\n  const bar = (x, y, w, t) => {\n    const r = Math.min(4, t / 2, w);\n    return `M${x} ${y}h${w - r}a${r} ${r} 0 0 1 ${r} ${r}v${t - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${r - w}z`;\n  };\n  function draw() {\n    const a = infrensic.answers[query];\n    const said = document.getElementById(\"said\");\n    const total = document.getElementById(\"total\");\n    svg.replaceChildren();\n    if (!a || !(\"answer\" in a)) {\n      said.hidden = false;\n      said.textContent = a ? a.refused || a.waiting : \"This panel has no \" + query + \" query.\";\n      total.textContent = \"\";\n      return;\n    }\n    const rows = a.answer.groups.map((g) => ({ name: g.by[field] || \"(none)\", value: Number(g.values[agg]) })).filter((r) => Number.isFinite(r.value));\n    said.hidden = rows.length > 0;\n    said.textContent = rows.length > 0 ? \"\" : \"No \" + noun + \" in this range.\";\n    total.textContent = rows.length > 0 ? count(rows.reduce((s, r) => s + r.value, 0)) + \" \" + noun : \"\";\n    const W = svg.clientWidth;\n    const H = svg.clientHeight;\n    if (rows.length === 0 || W === 0 || H === 0) return;\n    const row = Math.min(32, H / rows.length);\n    const thick = Math.max(6, Math.min(12, row * 0.38));\n    const most = Math.max(...rows.map((r) => r.value), 1);\n    const label = Math.min(220, Math.round(W * 0.34));\n    const values = 64;\n    const room = Math.max(1, W - label - values - 12);\n    rows.forEach((r, i) => {\n      const y = i * row;\n      const g = el(\"g\", {});\n      g.append(el(\"title\", {}, r.name + \": \" + count(r.value) + \" \" + noun));\n      g.append(el(\"rect\", { x: 0, y, width: W, height: row, fill: \"transparent\" }));\n      g.append(el(\"text\", { class: \"name\", x: 0, y: y + row / 2, \"dominant-baseline\": \"central\" }, r.name));\n      g.append(el(\"rect\", { class: \"track\", x: label, y: y + (row - thick) / 2, width: room, height: thick, rx: Math.min(4, thick / 2) }));\n      g.append(el(\"path\", { class: \"fill\", d: bar(label, y + (row - thick) / 2, Math.max(2, (r.value / most) * room), thick) }));\n      g.append(el(\"text\", { class: \"value\", x: W, y: y + row / 2, \"dominant-baseline\": \"central\", \"text-anchor\": \"end\" }, count(r.value)));\n      svg.append(g);\n      // A name longer than its column is cut, whole in its title.\n      const name = g.querySelector(\".name\");\n      let text = r.name;\n      while (text.length > 1 && name.getComputedTextLength() > label - 10) {\n        text = text.slice(0, -1);\n        name.textContent = text + \"…\";\n      }\n    });\n  }\n  draw();\n  addEventListener(\"infrensic:answers\", draw);\n  addEventListener(\"resize\", draw);\n})();\n</script>\n"
+      },
+      "queries": [
+        {
+          "id": "by-route",
+          "kind": "log-stats",
+          "part": "backend",
+          "where": [
+            "attr.event_name=http_request_completed"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "count"
+          ],
+          "sort": "count:desc",
+          "limit": 20
+        }
+      ]
+    }
+  ]
+}

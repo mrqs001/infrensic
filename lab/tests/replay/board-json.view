@@ -1,0 +1,4 @@
+# board-json: the landing's JSON
+address $address
+settle settled
+click role=button[name="{ } JSON"s]

@@ -1,0 +1,3 @@
+# name url full-commit-sha note
+obi https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation d23be0d6b709c7e7047067c7e32c2500deee51dd tag-v1.0.0
+coroot-node-agent https://github.com/coroot/coroot-node-agent 9633ed1835078e9477346227517121f69b03b25d reference-only

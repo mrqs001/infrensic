@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/geo.schema.json",
+  "title": "Where people are",
+  "description": "A world map with intensity by country or city.",
+  "x-reads": [
+    "log-stats"
+  ],
+  "type": "object",
+  "properties": {
+    "by": {
+      "enum": [
+        "country",
+        "city"
+      ]
+    },
+    "unit": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "The unit values are shown in."
+    }
+  },
+  "additionalProperties": false
+}

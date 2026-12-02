@@ -1,0 +1,4 @@
+alma8 e9e4e53fa4e9aef65ec6d16e80f1d18acbe1d1a44a47550f9095c4b1ca31f0d7 1664221184 Mon,_26_Oct_2026_04:47:21_GMT https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2 4.18.0-553.178.1.el8_10.x86_64
+jammy 77d19e53656f87c95f1f6c6be59c789083b3f77fa08f9d88011ee04085c61f87 717777408 Mon,_09_Nov_2026_21:18:03_GMT https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img 5.15.0-203-generic
+trixie edd2b3fb9de8bc51b29ff8425716180c8f631f23f6b07f9e288a57bd18701116 344260608 Mon,_16_Nov_2026_16:59:09_GMT https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2 6.12.117+deb13-cloud-amd64
+noble 04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94 621284352 Sat,_17_Oct_2026_13:17:16_GMT https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img

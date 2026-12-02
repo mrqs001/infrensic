@@ -1,0 +1,9 @@
+[Unit]
+Description=Host metrics, one Prometheus text file per scrape
+
+[Service]
+ExecStart=/usr/local/bin/infr-scrape.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

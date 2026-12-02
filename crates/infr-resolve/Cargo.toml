@@ -1,0 +1,20 @@
+[package]
+name = "infr-resolve"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+infr-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# For infr-graph, which can put its question to a server. Plain HTTP: the API is on loopback.
+ureq = { version = "3.5", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+# For the page's fixture (examples/ui_fixture.rs): OTLP requests, written as a capture for `infr-server load --otlp`.
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "logs", "trace"] }
+prost = "0.14"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }

@@ -1,0 +1,21 @@
+# mid's host drops three packets in ten on the lab network.
+id = "net-loss-mid"
+version = 1
+target = "systemd-shop"
+split = "sealed"
+
+[[causes]]
+entity = "node/shop-mid"
+cause_type = "network-loss"
+
+[[faults]]
+entity = "node/shop-mid"
+probe = ['sh', '-c', 'tc qdisc show | grep -c netem; true']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-mid"
+# On the lab network's interface only. The guest's management interface is untouched.
+start = ['sh', '-c', 'dev=$(ip -o route get 10.77.0.1 | sed "s/.* dev \([^ ]*\).*/\1/"); tc qdisc add dev "$dev" root netem loss 30%']
+stop = ['sh', '-c', 'dev=$(ip -o route get 10.77.0.1 | sed "s/.* dev \([^ ]*\).*/\1/"); tc qdisc del dev "$dev" root']

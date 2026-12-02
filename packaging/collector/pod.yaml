@@ -1,0 +1,15 @@
+# Merge into spec.template.spec. Match the collector's existing container name.
+containers:
+  - name: otel-collector
+    env:
+      - {name: INFR_OTLP_ENDPOINT, value: 'https://10.42.0.1:4318'}
+      - {name: INFR_TOKEN_FILE, value: /infrensic-mirror/ingest.token}
+      - {name: INFR_CA_FILE, value: /infrensic-mirror/ca.pem}
+    volumeMounts:
+      - {name: infr-token, mountPath: /infrensic-mirror/ingest.token, subPath: ingest.token, readOnly: true}
+      - {name: infr-ca, mountPath: /infrensic-mirror/ca.pem, subPath: ca.pem, readOnly: true}
+volumes:
+  - name: infr-token
+    secret: {secretName: infr-token, defaultMode: 0440}
+  - name: infr-ca
+    configMap: {name: infr-ca}

@@ -1,0 +1,6 @@
+{
+  "authority": "host:46ab7db215b09e6224f7e94dedb9a4a5",
+  "kind": "Unit",
+  "namespace": "-",
+  "name": "nightly.service"
+}

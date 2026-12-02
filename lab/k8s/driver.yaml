@@ -1,0 +1,18 @@
+# A client Job: calls front at a fixed rate and prints one outcome per line.
+apiVersion: batch/v1
+kind: Job
+metadata: {name: "@JOB@", namespace: shop}
+spec:
+  backoffLimit: 0
+  template:
+    metadata: {labels: {app: "@JOB@"}}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: app
+          image: "@IMAGE@"
+          imagePullPolicy: Never
+          command: ["/infr-lab", "traffic", "drive", "--name", "@JOB@", "--instance", "$(POD_NAME)", "--target", "http://front.shop.svc.cluster.local", "--rate", "@RATE@", "--duration", "@DURATION@", "--conns", "@CONNS@", "--out", "-"]
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}

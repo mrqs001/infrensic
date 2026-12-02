@@ -1,0 +1,18 @@
+# Nothing goes wrong. front gets a harmless setting that takes effect at its next restart.
+id = "control-benign-dropin"
+version = 1
+target = "systemd-shop"
+split = "sealed"
+is_control = true
+
+[[distractors]]
+entity = "front"
+probe = ['sh', '-c', 'systemctl cat front | sha256sum']
+expires_s = 900
+
+[distractors.mechanism]
+kind = "node-shell"
+host = "shop-front"
+# A drop-in the service has not picked up. The change watcher sees it.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/front.service.d && printf "[Service]\nEnvironment=TZ=UTC\n" > /etc/systemd/system/front.service.d/30-env.conf && systemctl daemon-reload']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/front.service.d && systemctl daemon-reload']

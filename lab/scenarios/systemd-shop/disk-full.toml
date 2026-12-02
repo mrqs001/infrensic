@@ -1,0 +1,21 @@
+# The filesystem back writes to is full.
+id = "disk-full"
+version = 2
+target = "systemd-shop"
+split = "dev"
+
+[[causes]]
+entity = "back"
+cause_type = "resource-disk"
+
+[[faults]]
+entity = "back"
+probe = ['sh', '-c', 'if [ -e /srv/back/.cache.bin ] && [ "$(df --output=avail /srv/back | tail -1)" -lt 64 ]; then echo full; else echo free; fi']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-back"
+# Fills the 64 MB filesystem that holds back's access log, and refuses when that filesystem is not mounted: the same path would then be the guest's root disk. The probe reads full only when no space is left.
+start = ['sh', '-c', 'mountpoint -q /srv/back || exit 1; dd if=/dev/zero of=/srv/back/.cache.bin bs=1M 2>/dev/null; true']
+stop = ['rm', '-f', '/srv/back/.cache.bin']

@@ -1,0 +1,21 @@
+# front is restarted with its upstream address pointing at a port nothing listens on.
+id = "bad-upstream"
+version = 1
+target = "systemd-shop"
+split = "sealed"
+
+[[causes]]
+entity = "front"
+cause_type = "bad-config"
+
+[[faults]]
+entity = "front"
+probe = ['sh', '-c', 'systemctl cat front | sha256sum']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-front"
+# The upstream port is one nothing listens on.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/front.service.d && printf "[Service]\nExecStart=\nExecStart=/usr/local/bin/infr-lab traffic serve --name front --instance front-1 --listen 0.0.0.0:7001 --upstream http://10.77.0.32:7999 --access-log /var/log/shop/front.access.log\n" > /etc/systemd/system/front.service.d/20-release.conf && systemctl daemon-reload && systemctl restart front']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/front.service.d && systemctl daemon-reload && systemctl restart front']

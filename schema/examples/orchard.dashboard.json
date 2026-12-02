@@ -1,0 +1,760 @@
+{
+  "schema": "infrensic.dashboard/1",
+  "title": "How users feel it",
+  "project": "orchard",
+  "time": {
+    "default": "1h"
+  },
+  "variables": [
+    {
+      "name": "route",
+      "title": "Route",
+      "any": true,
+      "query": {
+        "kind": "label-values",
+        "metric": "orchard_http_server_requests_total",
+        "label": "route"
+      }
+    }
+  ],
+  "panels": [
+    {
+      "id": "flow",
+      "type": "living-drawing",
+      "title": "orchard",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "parts": [
+          {
+            "part": "people",
+            "x": 0,
+            "y": 85,
+            "figures": [
+              {
+                "value": {
+                  "query": "clients"
+                },
+                "label": "clients in the range",
+                "tone": "traffic"
+              }
+            ]
+          },
+          {
+            "part": "frontend",
+            "x": 600,
+            "y": 0,
+            "figures": [
+              {
+                "value": {
+                  "query": "front",
+                  "field": "count"
+                },
+                "unit": "req/s",
+                "label": "requests a second, over the range",
+                "tone": "traffic",
+                "per_second": true
+              },
+              {
+                "value": {
+                  "query": "front",
+                  "field": "quantile:attr.request_time:0.95"
+                },
+                "unit": "s",
+                "slow_above": 1,
+                "label": "p95 over the range"
+              }
+            ]
+          },
+          {
+            "part": "backend",
+            "x": 600,
+            "y": 140,
+            "figures": [
+              {
+                "value": {
+                  "ratio": [
+                    "api-failed",
+                    "api-rate"
+                  ]
+                },
+                "unit": "%",
+                "failing_above": 0.05,
+                "label": "failed with 5xx"
+              },
+              {
+                "value": {
+                  "query": "api-p95"
+                },
+                "unit": "s",
+                "slow_above": 1,
+                "label": "p95"
+              }
+            ],
+            "opens": [
+              "answered",
+              "failures",
+              "slowest"
+            ]
+          },
+          {
+            "part": "importer",
+            "x": 1200,
+            "y": 70,
+            "figures": [
+              {
+                "value": {
+                  "query": "import-lines",
+                  "field": "count"
+                },
+                "unit": "lines/s",
+                "label": "lines a second, over the range",
+                "per_second": true
+              }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from_part": "people",
+            "to_part": "frontend",
+            "rate": {
+              "value": {
+                "query": "front",
+                "field": "count"
+              },
+              "unit": "req/s",
+              "tone": "traffic",
+              "per_second": true
+            }
+          },
+          {
+            "from_part": "people",
+            "to_part": "backend",
+            "rate": {
+              "value": {
+                "query": "api-rate"
+              },
+              "unit": "req/s",
+              "tone": "traffic"
+            }
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "clients",
+          "kind": "log-stats",
+          "agg": [
+            "count_distinct:attr.client_ip"
+          ]
+        },
+        {
+          "id": "front",
+          "kind": "log-stats",
+          "part": "frontend",
+          "agg": [
+            "count",
+            "quantile:attr.request_time:0.95"
+          ],
+          "where": [
+            "attr.event_name=frontend_access",
+            "attr.route!=/healthz"
+          ]
+        },
+        {
+          "id": "api-rate",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ]
+        },
+        {
+          "id": "api-failed",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.status_code=~5.."
+          ]
+        },
+        {
+          "id": "api-p95",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "fn": "quantile",
+          "q": 0.95,
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ]
+        },
+        {
+          "id": "import-lines",
+          "kind": "log-stats",
+          "part": "importer",
+          "agg": [
+            "count"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "type": "stat",
+      "title": "Requests a second",
+      "grid": {
+        "x": 0,
+        "y": 8,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "figure": {
+          "value": {
+            "query": "api-rate"
+          },
+          "unit": "req/s",
+          "tone": "traffic"
+        },
+        "area": {
+          "query": "api-rate"
+        }
+      },
+      "queries": [
+        {
+          "id": "api-rate",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.route=$route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "latency",
+      "type": "stat",
+      "title": "Slowest 5% wait over",
+      "grid": {
+        "x": 5,
+        "y": 8,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "figure": {
+          "value": {
+            "query": "api-p95"
+          },
+          "unit": "s",
+          "slow_above": 1
+        },
+        "also": [
+          {
+            "value": {
+              "query": "api-p50"
+            },
+            "unit": "s",
+            "label": "half under"
+          }
+        ],
+        "area": {
+          "query": "api-p95"
+        }
+      },
+      "queries": [
+        {
+          "id": "api-p95",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "fn": "quantile",
+          "q": 0.95,
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.route=$route"
+          ]
+        },
+        {
+          "id": "api-p50",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "fn": "quantile",
+          "q": 0.5,
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.route=$route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "failed",
+      "type": "ring",
+      "title": "Failed with 5xx",
+      "grid": {
+        "x": 10,
+        "y": 8,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "figure": {
+          "value": {
+            "ratio": [
+              "api-failed",
+              "api-rate"
+            ]
+          },
+          "unit": "%",
+          "failing_above": 0.05
+        },
+        "of": 1
+      },
+      "queries": [
+        {
+          "id": "api-failed",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.status_code=~5..",
+            "label.route=$route"
+          ]
+        },
+        {
+          "id": "api-rate",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.route=$route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parts",
+      "type": "health",
+      "title": "Parts of the app",
+      "grid": {
+        "x": 15,
+        "y": 8,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "tiles": [
+          {
+            "part": "backend",
+            "figures": [
+              {
+                "value": {
+                  "ratio": [
+                    "api-failed",
+                    "api-rate"
+                  ]
+                },
+                "unit": "%",
+                "failing_above": 0.05,
+                "label": "failed with 5xx"
+              },
+              {
+                "value": {
+                  "query": "api-p95"
+                },
+                "unit": "s",
+                "slow_above": 1,
+                "label": "p95"
+              }
+            ]
+          },
+          {
+            "part": "frontend",
+            "figures": [
+              {
+                "value": {
+                  "query": "front",
+                  "field": "quantile:attr.request_time:0.95"
+                },
+                "unit": "s",
+                "slow_above": 1,
+                "label": "p95 over the range"
+              }
+            ]
+          },
+          {
+            "part": "importer",
+            "figures": [
+              {
+                "value": {
+                  "query": "import-lines",
+                  "field": "count"
+                },
+                "unit": "lines/s",
+                "label": "lines a second, over the range",
+                "per_second": true
+              }
+            ]
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "api-failed",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.status_code=~5.."
+          ]
+        },
+        {
+          "id": "api-rate",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ]
+        },
+        {
+          "id": "api-p95",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "fn": "quantile",
+          "q": 0.95,
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ]
+        },
+        {
+          "id": "front",
+          "kind": "log-stats",
+          "part": "frontend",
+          "agg": [
+            "count",
+            "quantile:attr.request_time:0.95"
+          ],
+          "where": [
+            "attr.event_name=frontend_access",
+            "attr.route!=/healthz"
+          ]
+        },
+        {
+          "id": "import-lines",
+          "kind": "log-stats",
+          "part": "importer",
+          "agg": [
+            "count"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "answered",
+      "type": "timeseries",
+      "title": "Answered and failed, a second",
+      "grid": {
+        "x": 0,
+        "y": 12,
+        "w": 8,
+        "h": 5
+      },
+      "options": {
+        "unit": "req/s",
+        "series": [
+          {
+            "query": "api-answered",
+            "label": "answered, 2xx to 4xx",
+            "state": "fine"
+          },
+          {
+            "query": "api-failed",
+            "label": "failed, 5xx",
+            "state": "failing"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "api-answered",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.status_code!~5..",
+            "label.route=$route"
+          ]
+        },
+        {
+          "id": "api-failed",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.status_code=~5..",
+            "label.route=$route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "failures",
+      "type": "timeseries",
+      "title": "Errors by status, a second",
+      "grid": {
+        "x": 8,
+        "y": 12,
+        "w": 9,
+        "h": 5
+      },
+      "options": {
+        "unit": "req/s",
+        "series": [
+          {
+            "query": "client",
+            "label": "client"
+          },
+          {
+            "query": "server",
+            "label": "server"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "client",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 300,
+          "part": "backend",
+          "by": [
+            "label.status_code"
+          ],
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.status_code=~4..",
+            "label.route=$route"
+          ]
+        },
+        {
+          "id": "server",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "fn": "rate",
+          "window_s": 300,
+          "part": "backend",
+          "by": [
+            "label.status_code"
+          ],
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.status_code=~5..",
+            "label.route=$route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "slowest",
+      "type": "bars",
+      "title": "Slowest routes, p95",
+      "grid": {
+        "x": 17,
+        "y": 12,
+        "w": 7,
+        "h": 5
+      },
+      "options": {
+        "unit": "ms",
+        "limit": 6,
+        "slow_above": 1000
+      },
+      "queries": [
+        {
+          "id": "by-route",
+          "kind": "log-stats",
+          "part": "backend",
+          "where": [
+            "attr.event_name=http_request_completed"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "quantile:attr.duration_ms:0.95"
+          ],
+          "sort": "quantile:attr.duration_ms:0.95:desc",
+          "limit": 20
+        }
+      ]
+    },
+    {
+      "id": "places",
+      "type": "geo",
+      "title": "Where people are",
+      "grid": {
+        "x": 14,
+        "y": 17,
+        "w": 10,
+        "h": 6
+      },
+      "options": {
+        "by": "country",
+        "unit": "requests"
+      },
+      "queries": [
+        {
+          "id": "countries",
+          "kind": "log-stats",
+          "part": "backend",
+          "by": [
+            "attr.geo.country.iso_code"
+          ],
+          "agg": [
+            "count"
+          ],
+          "sort": "count:desc",
+          "limit": 250,
+          "where": [
+            "attr.event_name=http_request_completed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "route-latency",
+      "type": "timeseries",
+      "title": "p95 by route",
+      "grid": {
+        "x": 0,
+        "y": 17,
+        "w": 8,
+        "h": 6
+      },
+      "options": {
+        "unit": "s"
+      },
+      "queries": [
+        {
+          "id": "p95",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "fn": "quantile",
+          "q": 0.95,
+          "window_s": 300,
+          "part": "backend",
+          "by": [
+            "label.route"
+          ],
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "routes",
+      "type": "bars",
+      "title": "Most used routes",
+      "grid": {
+        "x": 8,
+        "y": 17,
+        "w": 6,
+        "h": 6
+      },
+      "options": {
+        "limit": 6,
+        "tone": "traffic"
+      },
+      "queries": [
+        {
+          "id": "by-route",
+          "kind": "log-stats",
+          "part": "backend",
+          "where": [
+            "attr.event_name=http_request_completed"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "count"
+          ],
+          "sort": "count:desc",
+          "limit": 20
+        }
+      ]
+    },
+    {
+      "id": "people",
+      "type": "stat",
+      "title": "People in the range",
+      "grid": {
+        "x": 20,
+        "y": 8,
+        "w": 4,
+        "h": 4
+      },
+      "options": {
+        "figure": {
+          "value": {
+            "query": "clients"
+          },
+          "label": "clients in the range",
+          "tone": "traffic"
+        }
+      },
+      "queries": [
+        {
+          "id": "clients",
+          "kind": "log-stats",
+          "agg": [
+            "count_distinct:attr.client_ip"
+          ]
+        }
+      ]
+    }
+  ]
+}

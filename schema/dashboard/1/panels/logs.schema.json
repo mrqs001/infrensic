@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/logs.schema.json",
+  "title": "Logs",
+  "description": "Lines, with search and fields.",
+  "x-reads": [
+    "app-logs"
+  ],
+  "type": "object",
+  "properties": {
+    "fields": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "$ref": "../dashboard.schema.json#/$defs/field"
+      }
+    },
+    "opens": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "$ref": "../dashboard.schema.json#/$defs/name"
+      },
+      "description": "The ids of other panels of this dashboard that a click opens."
+    }
+  },
+  "additionalProperties": false
+}

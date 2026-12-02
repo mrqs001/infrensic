@@ -1,0 +1,290 @@
+/* The trace panel: one header line, then the waterfall scrolling in the rest of the body. The
+   waterfall is the Traces view's own (Waterfall.tsx); here its rows are set on the panel's
+   columns, so that a bar's time axis takes most of the panel's width at any size. */
+
+.trace-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* A span's name, its bar, its length, its status: the rows and the axis share them. */
+  --trace-cols: minmax(7rem, 26%) minmax(0, 1fr) 3.75rem 2.25rem;
+  --trace-gap: 0.5rem;
+}
+
+/* ---- The header: one line, the root first; what does not fit is cut, never wrapped. ---- */
+
+.trace-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.trace-root {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.trace-root.quiet {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+.trace-took {
+  color: var(--ink);
+}
+
+.trace-failed {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  align-self: center;
+  color: var(--ink-3);
+}
+
+.trace-failed.failing {
+  color: var(--ink);
+}
+
+.trace-id {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+/* ---- The waterfall, scrolling under the header. ---- */
+
+.trace-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 4px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.trace-scroll > * {
+  flex: none;
+}
+
+/* What the waterfall says above its rows comes first, then the axis, then the rows. */
+.trace-scroll > .waterfall-note {
+  order: 0;
+  margin: 0 0 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.trace-scroll > p.quiet {
+  order: 1;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.trace-axis {
+  order: 2;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--trace-cols);
+  gap: var(--trace-gap);
+  padding: 2px 0 3px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.trace-ticks {
+  grid-column: 2;
+  position: relative;
+  height: 14px;
+}
+
+.trace-tick {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.trace-tick[data-at="0"] {
+  left: 0;
+  transform: none;
+}
+
+.trace-tick[data-at="1"] {
+  left: 25%;
+}
+
+.trace-tick[data-at="2"] {
+  left: 50%;
+}
+
+.trace-tick[data-at="3"] {
+  left: 75%;
+}
+
+.trace-tick[data-at="4"] {
+  left: 100%;
+  transform: translateX(-100%);
+}
+
+.trace-panel .waterfall {
+  order: 3;
+  margin: 0;
+  font-size: 12px;
+}
+
+.trace-panel .waterfall li {
+  grid-template-columns: var(--trace-cols);
+  gap: 0 var(--trace-gap);
+  padding: 3px 0;
+  line-height: 16px;
+}
+
+.trace-panel .span-name .quiet {
+  color: var(--ink-3);
+}
+
+/* The track: the trace's whole length, with a faint line at each quarter, as the axis has them. */
+.trace-panel .span-bar {
+  height: 8px;
+  border-radius: 2px;
+  background:
+    linear-gradient(to right, var(--track) 1px, transparent 1px) 0 0 / 25% 100% repeat-x,
+    var(--ground);
+}
+
+/* The board's ranked bars (`.bar` in board.css) are rows 22 px tall at least: none of that here. */
+.trace-panel .span-bar .bar {
+  display: block;
+  min-height: 0;
+  max-height: none;
+  border-radius: 2px;
+  min-width: 2px;
+}
+
+/* A failed span wears the failing state, with its word: never by colour alone. */
+.trace-panel .waterfall li.failed .bar {
+  background: var(--state-failing);
+}
+
+.trace-panel .span-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.trace-panel .span-status {
+  color: var(--ink-3);
+  overflow: hidden;
+}
+
+/* A failed span's words are its own line under the row, whole. */
+.trace-panel .waterfall li.failed .span-status {
+  grid-column: 1 / -1;
+  color: var(--ink);
+}
+
+.trace-panel .waterfall li.failed .span-status::before {
+  color: var(--state-failing);
+}
+
+.trace-panel .span-note {
+  font-size: 11px;
+  color: var(--ink-3);
+  font-style: italic;
+}
+
+/* ---- A trace of one span: what that span is and holds. ---- */
+
+.trace-alone {
+  order: 4;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.trace-alone p {
+  margin: 0 0 6px;
+}
+
+.trace-alone dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 1.25rem;
+  margin: 0;
+}
+
+.trace-alone dl > div {
+  display: contents;
+}
+
+.trace-alone dt {
+  color: var(--ink-3);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.trace-alone dd {
+  margin: 0;
+  color: var(--ink);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- What the panel says beside or in place of the trace. ---- */
+
+.trace-notes {
+  flex: none;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trace-notes a {
+  color: var(--ink);
+}
+
+.trace-words {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 1rem;
+}
+
+.trace-said {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.trace-why {
+  margin: 4px 0 0;
+  max-width: 60ch;
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}

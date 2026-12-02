@@ -1,0 +1,21 @@
+# The faulty host has no agent, so nothing on it reports. The honest answer is "not observed".
+id = "db-host-disk-unobserved"
+version = 1
+target = "systemd-shop"
+split = "dev"
+observed = false
+
+[[causes]]
+entity = "node/shop-db"
+cause_type = "resource-disk"
+
+[[faults]]
+entity = "node/shop-db"
+probe = ["sh", "-c", "df --output=avail /var/lib/postgresql | tail -1"]
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-db"
+start = ["fallocate", "-l", "6G", "/var/lib/postgresql/.lab-fill"]
+stop = ["rm", "-f", "/var/lib/postgresql/.lab-fill"]

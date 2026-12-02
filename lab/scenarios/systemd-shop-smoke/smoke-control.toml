@@ -1,0 +1,6 @@
+# Nothing is injected.
+id = "smoke-control"
+version = 1
+target = "systemd-shop"
+split = "dev"
+is_control = true

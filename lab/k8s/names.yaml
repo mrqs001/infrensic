@@ -1,0 +1,50 @@
+# Pods of every kind of owner, for the gate that checks what each pod's processes are called:
+# a StatefulSet, a DaemonSet, a pod with no owner, and a pod with two containers.
+apiVersion: v1
+kind: Namespace
+metadata: {name: names}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: store, namespace: names}
+spec:
+  serviceName: store
+  replicas: 2
+  selector: {matchLabels: {app: store}}
+  template:
+    metadata: {labels: {app: store}}
+    spec:
+      containers:
+        - name: app
+          image: "@IMAGE@"
+          imagePullPolicy: Never
+          command: ["/infr-lab", "traffic", "serve", "--name", "store", "--instance", "store", "--listen", "0.0.0.0:7000"]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: probe, namespace: names}
+spec:
+  selector: {matchLabels: {app: probe}}
+  template:
+    metadata: {labels: {app: probe}}
+    spec:
+      containers:
+        - name: app
+          image: "@IMAGE@"
+          imagePullPolicy: Never
+          command: ["/infr-lab", "traffic", "serve", "--name", "probe", "--instance", "probe", "--listen", "0.0.0.0:7000"]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: oneoff, namespace: names}
+spec:
+  nodeName: k3s-1
+  containers:
+    - name: app
+      image: "@IMAGE@"
+      imagePullPolicy: Never
+      command: ["/infr-lab", "traffic", "serve", "--name", "oneoff", "--instance", "oneoff", "--listen", "0.0.0.0:7000"]
+    - name: sidecar
+      image: "@IMAGE@"
+      imagePullPolicy: Never
+      command: ["/infr-lab", "traffic", "serve", "--name", "sidecar", "--instance", "sidecar", "--listen", "0.0.0.0:7001"]

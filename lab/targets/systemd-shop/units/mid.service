@@ -1,0 +1,11 @@
+[Unit]
+Description=Shop mid: calls back
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/infr-lab traffic serve --name mid --instance mid-1 --listen 10.77.0.32:7002 --upstream http://10.77.0.33:7003
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

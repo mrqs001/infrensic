@@ -1,0 +1,39 @@
+{
+  "schema": "infrensic.dashboard/1",
+  "title": "One request",
+  "project": "orchard",
+  "time": {
+    "default": "1h"
+  },
+  "variables": [
+    {
+      "name": "trace",
+      "title": "Trace",
+      "query": {
+        "kind": "log-values",
+        "field": "trace_id",
+        "part": "backend"
+      }
+    }
+  ],
+  "panels": [
+    {
+      "id": "request",
+      "type": "trace",
+      "title": "The request",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 10
+      },
+      "queries": [
+        {
+          "id": "a",
+          "kind": "trace",
+          "trace_id": "$trace"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+[package]
+name = "infr-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+clickhouse = { version = "0.15.3", features = ["inserter", "lz4"] }
+futures-util = "0.3"
+infr-model.workspace = true
+infr-sim = { path = "../infr-sim" }
+libc = "0.2"
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2.workspace = true
+tokio = { version = "1.54", features = ["full"] }
+
+[dev-dependencies]
+tokio = { version = "1.54", features = ["full", "test-util"] }

@@ -1,0 +1,94 @@
+{
+  "schema": "infrensic.dashboard/1",
+  "title": "How long requests took",
+  "project": "orchard",
+  "time": {
+    "default": "1h"
+  },
+  "panels": [
+    {
+      "id": "durations",
+      "type": "heatmap",
+      "title": "How long the backend's requests took, by bucket",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "unit": "s"
+      },
+      "queries": [
+        {
+          "id": "d",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "fn": "bucket_rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "durations-short",
+      "type": "heatmap",
+      "title": "The same, at 4 rows",
+      "grid": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "unit": "s"
+      },
+      "queries": [
+        {
+          "id": "d",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "fn": "bucket_rate",
+          "window_s": 60,
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "by-route",
+      "type": "heatmap",
+      "title": "By route: several groups, so it draws nothing",
+      "grid": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "unit": "s"
+      },
+      "queries": [
+        {
+          "id": "d",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "fn": "bucket_rate",
+          "window_s": 60,
+          "part": "backend",
+          "by": [
+            "label.route"
+          ],
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ]
+        }
+      ]
+    }
+  ]
+}

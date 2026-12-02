@@ -1,0 +1,47 @@
+[package]
+name = "infr-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
+clap.workspace = true
+flate2 = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+infr-model.workspace = true
+infr-resolve.workspace = true
+# Without its defaults: no fetching of remote schemas, so no HTTP client or TLS of its own.
+jsonschema = { version = "=0.63.2", default-features = false }
+maxminddb = "=0.33.0"
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "logs", "trace"] }
+prost = "0.14"
+rcgen = { version = "0.14", features = ["x509-parser"] }
+regex-lite = "0.1"
+form_urlencoded = "1"
+reqwest = { version = "0.13", default-features = false, features = ["query"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+time = "0.3"
+tokio = { version = "1.54", features = ["full"] }
+tokio-postgres = "0.7"
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+woothee = "=0.13.0"
+x509-parser = "0.18"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+zstd = "0.14.4"
+
+[dev-dependencies]
+flate2 = "1"
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "logs", "trace"] }
+prost = "0.14"
+http-body-util = "0.1"
+tempfile = "3"
+# A test's clock can be stopped and moved on: what is kept for a minute is asked again after one.
+tokio = { version = "1.54", features = ["test-util"] }
+tower = { version = "0.5", features = ["util"] }

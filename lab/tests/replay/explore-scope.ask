@@ -1,0 +1,31 @@
+# Explore's eight routes under orchard, lab-stack and everything, at the held V and
+# K. Each line's counts are its hosts (producers), workloads (overview), sockets (listeners) and
+# changes (the diffs). orchard and lab-stack share the cluster lab, and so its two hosts; their
+# workloads and sockets are apart, and everything holds both and more.
+/v1/producers?at=$v&k=$k&project=orchard
+/v1/producers?at=$v&k=$k&project=lab-stack
+/v1/producers?at=$v&k=$k
+/v1/metrics/host?producers=$k3s1&from=$from&to=$to&k=$k&project=orchard
+/v1/metrics/host?producers=$k3s1&from=$from&to=$to&k=$k
+/v1/metrics/overview?from=$from&to=$to&step_s=60&members_at=$v&k=$k&project=orchard
+/v1/metrics/overview?from=$from&to=$to&step_s=60&members_at=$v&k=$k&project=lab-stack
+/v1/metrics/overview?from=$from&to=$to&step_s=60&members_at=$v&k=$k
+/v1/listeners?at=$v&k=$k&project=orchard
+/v1/listeners?at=$v&k=$k&project=lab-stack
+/v1/listeners?at=$v&k=$k
+/v1/listeners/diff?from=$from&to=$v&k=$k&project=orchard
+/v1/listeners/diff?from=$from&to=$v&k=$k&project=lab-stack
+/v1/listeners/diff?from=$from&to=$v&k=$k
+/v1/diff/at?from=$from&to=$v&k=$k&project=orchard
+/v1/diff/at?from=$from&to=$v&k=$k&project=lab-stack
+/v1/diff/at?from=$from&to=$v&k=$k
+/v1/diff?from=$from&to=$v&k=$k&project=orchard
+/v1/diff?from=$from&to=$v&k=$k&project=lab-stack
+/v1/diff?from=$from&to=$v&k=$k
+/v1/workload?at=$v&k=$k&authority=cluster:lab&kind=K8s&namespace=orchard&name=backend&project=orchard
+/v1/workload?at=$v&k=$k&authority=host:$k3s1&kind=K8s&namespace=orchard&name=backend
+# lab-stack's collector is not orchard's: refused under orchard in words, answered under lab-stack.
+/v1/workload?at=$v&k=$k&authority=cluster:lab&kind=K8s&namespace=orchard&name=otel-collector&project=orchard
+/v1/workload?at=$v&k=$k&authority=cluster:lab&kind=K8s&namespace=orchard&name=otel-collector&project=lab-stack
+# No project claims a host or a socket: Everything else asks these without a scope, and this is refused.
+/v1/listeners?at=$v&k=$k&unclaimed=yes

@@ -1,0 +1,14 @@
+{
+  "schema": "infrensic.project/1",
+  "name": "logs-only",
+  "title": "Logs only",
+  "parts": [
+    {
+      "id": "web",
+      "source": {
+        "service.name": "shop-web"
+      }
+    }
+  ],
+  "landing": "overview"
+}

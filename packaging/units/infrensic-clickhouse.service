@@ -1,0 +1,28 @@
+[Unit]
+Description=Infrensic ClickHouse
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Slice=infrensic.slice
+Environment=DOCKER_HOST=unix:///run/docker.sock
+EnvironmentFile=/etc/infrensic/install.env
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /opt/infrensic/current/server.py start-container infrensic-clickhouse \
+  --memory 2g --memory-swap 2g --cpus 2 --ulimit nofile=262144:262144 \
+  --publish 127.0.0.1:19124:19124 --env CLICKHOUSE_SKIP_USER_SETUP=1 \
+  --volume /var/lib/infrensic/clickhouse:/var/lib/clickhouse \
+  --volume /opt/infrensic/current/clickhouse-lab.xml:/etc/clickhouse-server/config.d/measured.xml:ro \
+  --volume /etc/infrensic/http.xml:/etc/clickhouse-server/config.d/http.xml:ro \
+  --volume /etc/infrensic/credentials/clickhouse-user.xml:/etc/clickhouse-server/users.d/install.xml:ro \
+  ${CLICKHOUSE_IMAGE}
+ExecStartPost=/usr/bin/python3 -I /opt/infrensic/current/ready.py clickhouse
+ExecStop=/usr/bin/python3 -IB /opt/infrensic/current/server.py stop-container infrensic-clickhouse
+TimeoutStartSec=180
+TimeoutStopSec=75
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/health.schema.json",
+  "title": "Health",
+  "description": "One tile for each part, coloured by its state.",
+  "x-reads": [
+    "app-series",
+    "log-stats",
+    "workload-metrics",
+    "host-metrics"
+  ],
+  "type": "object",
+  "properties": {
+    "tiles": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "part"
+        ],
+        "properties": {
+          "part": {
+            "$ref": "../dashboard.schema.json#/$defs/name"
+          },
+          "figures": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "../dashboard.schema.json#/$defs/figure"
+            },
+            "description": "The part's figures, each one value at V."
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "tiles"
+  ]
+}

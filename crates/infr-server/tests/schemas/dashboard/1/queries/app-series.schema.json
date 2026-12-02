@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/queries/app-series.schema.json",
+  "title": "An app metric over time",
+  "x-binding": {
+    "route": "/v1/app/series",
+    "fields": [
+      {
+        "from": "name",
+        "to": "name",
+        "how": "once",
+        "type": "text"
+      },
+      {
+        "from": "fn",
+        "to": "fn",
+        "how": "once",
+        "type": "enum"
+      }
+    ],
+    "page": [
+      "from",
+      "to",
+      "k",
+      "project",
+      "project_version"
+    ],
+    "step": "required",
+    "v": null
+  },
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fn": {
+      "enum": [
+        "rate",
+        "increase",
+        "last"
+      ]
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "examples": [
+    {
+      "id": "requests",
+      "kind": "app-series",
+      "name": "http_requests_total",
+      "fn": "rate"
+    }
+  ]
+}

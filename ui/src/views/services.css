@@ -1,0 +1,439 @@
+/* Services at V, and "What changed" above it, on theme.css's tokens.
+
+   The view is a table a person scans. It fills the view: its head and "What changed" take what
+   they need, and the rows scroll in the rest, each table's header held at the top as its rows
+   pass under it. A row reads left to right: its state's shape and colour, its name on one line,
+   then the state's word and why, and figures aligned on the right of their columns. A second
+   section ("Outside P", the sources no project claims) opens with a band of its own, so it never
+   reads as more rows of the first. State colours are on the icons alone; text is in the inks. */
+
+.view-services .view-body:has(> .svc) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+section.services.svc {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  padding: 0;
+}
+
+/* ---- The head: the title, V, and the count in each state. ---- */
+
+.svc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1.5rem;
+  padding: 0.8rem 1.25rem 0.55rem;
+}
+
+.svc-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.svc-at {
+  margin-left: 0.4rem;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.svc-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.svc-counts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* ---- What changed: a bar, and its answer under it, bounded, scrolling on its own. ---- */
+
+.svc .changed,
+.overview .changed {
+  font-size: 13px;
+}
+
+.svc .changed {
+  flex: none;
+  min-height: 0;
+  border-left: none;
+  padding: 0.45rem 1.25rem;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel-face);
+}
+
+.changed-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+
+.changed-bar h3 {
+  margin: 0 0.25rem 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.changed-bar .quiet {
+  font-size: 12px;
+}
+
+.changed .ask,
+.svc .ask {
+  background: var(--raised);
+  border: 1px solid var(--ink-3);
+  border-radius: 3px;
+  padding: 0.2rem 0.7rem;
+  cursor: pointer;
+}
+
+.changed .ask:disabled,
+.svc .ask:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.changed .put-away {
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0.2rem 0.6rem;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.changed .put-away:hover {
+  color: var(--ink);
+}
+
+.changed-bar .changed-times {
+  margin: 0;
+  color: var(--ink);
+}
+
+.changed-scope,
+.changed-moved,
+.changed-wait {
+  margin: 0.35rem 0 0;
+  font-size: 12px;
+}
+
+.changed .problem {
+  margin: 0.45rem 0 0.1rem;
+  max-width: none;
+}
+
+.svc .changed .diff {
+  max-height: min(34vh, 18rem);
+  overflow: auto;
+  margin-top: 0.4rem;
+}
+
+.changed .diff-hosts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0 0 0.35rem;
+}
+
+.changed .diff-hosts li {
+  border-bottom: none;
+  padding: 0.1rem 0;
+}
+
+.changed .diff-hosts li.unknown {
+  box-shadow: inset 3px 0 0 var(--unseen);
+  padding-left: 0.55rem;
+}
+
+.svc .changed .diff-items {
+  columns: 2 30rem;
+  column-gap: 2rem;
+  margin: 0;
+}
+
+.svc .changed .diff-items li {
+  break-inside: avoid;
+}
+
+.svc .changed .diff-says {
+  margin-top: 0.35rem;
+}
+
+/* ---- The rows: they scroll in the rest of the view. ---- */
+
+.svc-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 1.25rem 1.25rem;
+  /* A row scrolled to, by focus or a click, comes to rest under the held header, not behind it. */
+  scroll-padding-top: 2.4rem;
+}
+
+.svc-rows:focus-visible {
+  outline-offset: -2px;
+}
+
+.svc-table {
+  font-size: 13px;
+}
+
+.svc-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ground);
+  box-shadow: inset 0 -1px 0 var(--ink-3);
+  border-bottom: none;
+  padding-top: 0.55rem;
+  padding-bottom: 0.4rem;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.svc-table td {
+  padding: 0.38rem 1rem 0.38rem 0;
+  vertical-align: baseline;
+}
+
+.svc-table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.svc-table td.name {
+  white-space: nowrap;
+}
+
+.svc-table td.name .state-icon {
+  margin-right: 0.5rem;
+  vertical-align: -1px;
+}
+
+.svc-name {
+  display: inline-block;
+  max-width: 26rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.svc-table td.name .svc-name {
+  font-weight: 500;
+}
+
+.svc-table td.name a.svc-name {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 2px;
+}
+
+.svc-table td.name a.svc-name:hover {
+  text-decoration-color: var(--ink);
+}
+
+.svc-table td.workload,
+.svc-table td.kind,
+.svc-table td.on,
+.svc-table td.telemetry,
+.svc-table td.ends,
+.svc-table td.claims {
+  color: var(--ink-2);
+}
+
+.svc-table td.workload,
+.svc-table td.kind,
+.svc-table td.on {
+  white-space: nowrap;
+}
+
+button.svc-name {
+  text-align: left;
+}
+
+.svc-table td.state {
+  min-width: 8rem;
+}
+
+.svc-table td.state .word {
+  white-space: nowrap;
+}
+
+.svc-table td.state .why {
+  display: block;
+  max-width: 34rem;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.svc-table .num {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.svc-table td.none,
+.svc-table td.unseen,
+.svc-table .roster,
+.svc-table .possible {
+  color: var(--ink-3);
+}
+
+.svc-table .possible {
+  font-size: 12px;
+}
+
+.svc-table td.resource {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.svc-note {
+  margin: 0.6rem 0;
+  font-size: 13px;
+}
+
+.svc-lead {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 14px;
+}
+
+.svc-lead a {
+  color: var(--ink);
+}
+
+/* ---- A second section: its band, then its own table. ---- */
+
+.svc-section {
+  margin-top: 1.75rem;
+}
+
+.svc-section-head {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--panel-face);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--ink-3);
+  border-radius: 4px;
+}
+
+.svc-section-says {
+  margin: 0.4rem 0 0;
+  font-size: 12px;
+}
+
+.svc-outside td.name .svc-name,
+.svc-unclaimed td.name .svc-name {
+  font-weight: 400;
+}
+
+.svc-more {
+  margin-top: 0.75rem;
+}
+
+/* ---- Narrow: each row is a block, its name and state first, its figures labelled under them. ---- */
+
+@media (max-width: 760px) {
+  .svc-rows {
+    overflow: visible;
+  }
+  .svc-head,
+  .svc .changed {
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+  }
+  .svc-rows {
+    padding: 0 0.9rem 1rem;
+  }
+  .svc .changed .diff {
+    max-height: none;
+  }
+  .svc-table,
+  .svc-table tbody {
+    display: block;
+  }
+  .svc-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .svc-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.9rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .svc-table td {
+    display: block;
+    padding: 0;
+    border: none;
+    text-align: left;
+    font-size: 12px;
+  }
+  .svc-table td.name,
+  .svc-table td.state {
+    flex-basis: 100%;
+    font-size: 13px;
+  }
+  /* Under a project, the part and its workload share the first line. */
+  .svc-main td.name:has(+ td.workload) {
+    flex-basis: auto;
+  }
+  .svc-table td.workload {
+    font-size: 13px;
+  }
+  .svc-table td.name,
+  .svc-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .svc-name {
+    display: inline;
+    max-width: none;
+  }
+  .svc-table td.name {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .svc-table td.name .state-icon {
+    flex: none;
+    margin-right: 0;
+    align-self: center;
+  }
+  .svc-table td.on {
+    white-space: normal;
+  }
+  .svc-table td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--ink-3);
+  }
+  .svc-table td:empty {
+    display: none;
+  }
+}

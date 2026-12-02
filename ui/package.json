@@ -1,0 +1,31 @@
+{
+  "name": "infrensic-ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/schemas.mjs --check && node scripts/copy-elk-worker.mjs && vite",
+    "build": "node scripts/schemas.mjs --check && node scripts/copy-elk-worker.mjs && tsc --noEmit && vite build",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.2.6",
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@xyflow/react": "13.0.3",
+    "echarts": "6.1.0",
+    "elkjs": "^0.10.0",
+    "lossless-json": "^4.1.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-grid-layout": "2.3.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.54.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.8.3",
+    "vite": "^7.0.0"
+  }
+}

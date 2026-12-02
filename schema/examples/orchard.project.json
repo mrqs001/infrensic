@@ -1,0 +1,66 @@
+{
+  "schema": "infrensic.project/1",
+  "name": "orchard",
+  "title": "Orchard",
+  "clusters": [
+    {
+      "name": "lab",
+      "producers": [
+        "0123456789abcdef0123456789abcdef"
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "id": "backend",
+      "workload": {
+        "authority": "cluster:lab",
+        "kind": "K8s",
+        "namespace": "orchard",
+        "name": "backend"
+      }
+    },
+    {
+      "id": "postgres",
+      "workload": {
+        "authority": "cluster:lab",
+        "kind": "K8s",
+        "namespace": "orchard",
+        "name": "postgres"
+      }
+    },
+    {
+      "id": "frontend",
+      "source": {
+        "service.name": "orchard-frontend"
+      }
+    },
+    {
+      "id": "importer",
+      "source": {
+        "service.name": "orchard-importer"
+      }
+    },
+    {
+      "id": "people",
+      "title": "People"
+    }
+  ],
+  "landing": "overview",
+  "enrichers": [
+    {
+      "kind": "geo",
+      "fields": [
+        "attr.client_ip",
+        "attr.client.address"
+      ]
+    },
+    {
+      "kind": "user-agent",
+      "fields": [
+        "attr.user_agent",
+        "attr.user_agent.original"
+      ]
+    }
+  ]
+}

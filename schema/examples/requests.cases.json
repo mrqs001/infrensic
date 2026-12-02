@@ -1,0 +1,165 @@
+{
+  "page": {
+    "from": "1800000000000000000",
+    "to": "1800003600000000000",
+    "v": "1800001800000000000",
+    "k": "7",
+    "step_s": 60,
+    "project": "standin",
+    "project_version": "2"
+  },
+  "cases": [
+    {
+      "kind": "app-series",
+      "query": {
+        "name": "http_requests_total",
+        "fn": "rate",
+        "by": [
+          "label.route"
+        ],
+        "where": [
+          "label.route=/a"
+        ],
+        "workload": {
+          "authority": "cluster:lab",
+          "kind": "K8s",
+          "namespace": "shop",
+          "name": "backend"
+        }
+      },
+      "want": "/v1/app/series?name=http_requests_total&fn=rate&by=label.route&where=label.route%3D%2Fa&workload=cluster%3Alab%2CK8s%2Cshop%2Cbackend&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2&step_s=60"
+    },
+    {
+      "kind": "app-logs",
+      "query": {
+        "text": "error",
+        "limit": 50,
+        "where": [
+          "attr.route=/a"
+        ]
+      },
+      "want": "/v1/app/logs?text=error&limit=50&where=attr.route%3D%2Fa&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "log-stats",
+      "query": {
+        "by": [
+          "attr.route"
+        ],
+        "agg": [
+          "count"
+        ]
+      },
+      "want": "/v1/app/logs/stats?by=attr.route&agg=count&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "log-values",
+      "query": {
+        "field": "attr.route"
+      },
+      "want": "/v1/app/logs/values?field=attr.route&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "label-values",
+      "query": {
+        "metric": "http_requests_total",
+        "label": "route"
+      },
+      "want": "/v1/app/metrics/values?metric=http_requests_total&label=route&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "traces",
+      "query": {
+        "order": "duration",
+        "limit": 20
+      },
+      "want": "/v1/app/traces?order=duration&limit=20&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "trace",
+      "query": {
+        "trace_id": "0af7651916cd43dd8448eb211c80319c"
+      },
+      "want": "/v1/app/traces/0af7651916cd43dd8448eb211c80319c?k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "workload-metrics",
+      "query": {
+        "workload": {
+          "authority": "cluster:lab",
+          "kind": "K8s",
+          "namespace": "shop",
+          "name": "backend"
+        }
+      },
+      "want": "/v1/metrics?authority=cluster%3Alab&kind=K8s&namespace=shop&name=backend&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2&members_at=1800001800000000000"
+    },
+    {
+      "kind": "host-metrics",
+      "query": {
+        "host": "0123456789abcdef0123456789abcdef"
+      },
+      "want": "/v1/metrics/host?producers=0123456789abcdef0123456789abcdef&from=1800000000000000000&to=1800003600000000000&k=7"
+    },
+    {
+      "kind": "map",
+      "query": {
+        "lookback_s": 300
+      },
+      "want": "/v1/graph?lookback_s=300&k=7&project=standin&project_version=2&at=1800001800000000000"
+    },
+    {
+      "kind": "sources",
+      "query": {
+        "part": "web"
+      },
+      "want": "/v1/app/sources?part=web&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "app-logs",
+      "query": {
+        "where": [
+          "attr.path=/a b(é)*'!~"
+        ]
+      },
+      "want": "/v1/app/logs?where=attr.path%3D%2Fa+b%28%C3%A9%29*%27%21%7E&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "traces",
+      "query": {
+        "order": "duration",
+        "limit": 20.0
+      },
+      "want": "/v1/app/traces?order=duration&limit=20&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2"
+    },
+    {
+      "kind": "app-series",
+      "query": {
+        "name": "http_request_duration_seconds",
+        "fn": "quantile",
+        "q": 0.95,
+        "window_s": 60.0
+      },
+      "want": "/v1/app/series?name=http_request_duration_seconds&fn=quantile&q=0.95&window_s=60&from=1800000000000000000&to=1800003600000000000&k=7&project=standin&project_version=2&step_s=60"
+    }
+  ],
+  "over_time": {
+    "kind": "log-stats",
+    "query": {
+      "by": [
+        "attr.route"
+      ],
+      "agg": [
+        "count"
+      ]
+    },
+    "ends_with": "&project=standin&project_version=2&step_s=60"
+  },
+  "left": {
+    "kind": "trace",
+    "query": {
+      "trace_id": "$trace"
+    },
+    "why": "$trace is not given a value"
+  }
+}

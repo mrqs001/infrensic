@@ -1,0 +1,8 @@
+/* react-draggable's two rules, held in a stylesheet the policy allows: while a panel is dragged,
+   a selection made on the way is not shown. See libraries.tsx, keepDragStylePlace. */
+.react-draggable-transparent-selection *::-moz-selection {
+  all: inherit;
+}
+.react-draggable-transparent-selection *::selection {
+  all: inherit;
+}

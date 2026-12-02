@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/stat.schema.json",
+  "title": "A stat",
+  "description": "One figure, large, with an area chart under it.",
+  "x-reads": [
+    "app-series",
+    "log-stats",
+    "workload-metrics",
+    "host-metrics"
+  ],
+  "type": "object",
+  "properties": {
+    "figure": {
+      "$ref": "../dashboard.schema.json#/$defs/figure"
+    },
+    "area": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "query"
+      ],
+      "properties": {
+        "query": {
+          "$ref": "../dashboard.schema.json#/$defs/name"
+        }
+      },
+      "description": "The query whose series is drawn as an area under the figure."
+    },
+    "also": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "$ref": "../dashboard.schema.json#/$defs/figure"
+      },
+      "description": "Up to three more figures, shown small under the figure, each with its label."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "figure"
+  ]
+}

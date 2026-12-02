@@ -1,0 +1,33 @@
+# mid fails some requests. Around the same time back gets a harmless setting and a restart.
+id = "distract-a"
+version = 1
+target = "systemd-shop"
+split = "dev"
+
+[[causes]]
+entity = "mid"
+cause_type = "bad-config"
+
+[[faults]]
+entity = "mid"
+probe = ['sh', '-c', 'systemctl cat mid | sha256sum']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-mid"
+# A setting that makes three requests in ten fail.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/mid.service.d && printf "[Service]\nExecStart=\nExecStart=/usr/local/bin/infr-lab traffic serve --name mid --instance mid-1 --listen 10.77.0.32:7002 --upstream http://10.77.0.33:7003 --fail-rate 0.3\n" > /etc/systemd/system/mid.service.d/20-release.conf && systemctl daemon-reload && systemctl restart mid']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/mid.service.d && systemctl daemon-reload && systemctl restart mid']
+
+[[distractors]]
+entity = "back"
+probe = ['sh', '-c', 'systemctl cat back | sha256sum']
+expires_s = 900
+
+[distractors.mechanism]
+kind = "node-shell"
+host = "shop-back"
+# A setting that changes nothing, and a restart. Not the cause.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/back.service.d && printf "[Service]\nEnvironment=TZ=UTC\n" > /etc/systemd/system/back.service.d/30-env.conf && systemctl daemon-reload && systemctl restart back']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/back.service.d && systemctl daemon-reload && systemctl restart back']

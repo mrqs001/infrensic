@@ -1,0 +1,31 @@
+{
+  "project": "logs-only",
+  "project_version": 1,
+  "k": 900,
+  "from_ns": 1800000000000000000,
+  "to_ns": 1800003600000000000,
+  "parts": [
+    {
+      "id": "web",
+      "is": "source",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": {
+        "lines": 5000,
+        "route_field": "attr.route",
+        "duration_field": {
+          "field": "attr.duration_ms",
+          "unit": "ms"
+        },
+        "event_name": "request_done"
+      },
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    }
+  ],
+  "edges": [],
+  "complete": true,
+  "said": []
+}

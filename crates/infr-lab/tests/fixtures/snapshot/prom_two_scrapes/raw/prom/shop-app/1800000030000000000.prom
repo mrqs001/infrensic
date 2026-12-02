@@ -1,0 +1,10 @@
+# HELP node_load1 1m load average.
+# TYPE node_load1 gauge
+node_load1 0.75
+# TYPE node_context_switches_total counter
+node_context_switches_total 1900
+# TYPE http_request_duration_seconds histogram
+http_request_duration_seconds_bucket{handler="/",le="0.1"} 5
+http_request_duration_seconds_bucket{handler="/",le="+Inf"} 7
+http_request_duration_seconds_sum{handler="/"} 1.5
+http_request_duration_seconds_count{handler="/"} 7

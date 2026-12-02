@@ -1,0 +1,166 @@
+{
+  "panels": [
+    {
+      "grid": {
+        "h": 4,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": "lines",
+      "options": {
+        "figure": {
+          "label": "over the range",
+          "per_second": true,
+          "unit": "lines/s",
+          "value": {
+            "field": "count",
+            "query": "lines"
+          }
+        }
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "id": "lines",
+          "kind": "log-stats",
+          "part": "web"
+        }
+      ],
+      "title": "Lines a second",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": "latency",
+      "options": {
+        "also": [
+          {
+            "label": "half under",
+            "unit": "ms",
+            "value": {
+              "field": "quantile:attr.duration_ms:0.5",
+              "query": "p95"
+            }
+          }
+        ],
+        "area": {
+          "query": "p95"
+        },
+        "figure": {
+          "slow_above": 1000,
+          "unit": "ms",
+          "value": {
+            "field": "quantile:attr.duration_ms:0.95",
+            "query": "p95"
+          }
+        }
+      },
+      "queries": [
+        {
+          "agg": [
+            "quantile:attr.duration_ms:0.95",
+            "quantile:attr.duration_ms:0.5"
+          ],
+          "id": "p95",
+          "kind": "log-stats",
+          "or": [
+            "event_name=request_done",
+            "attr.event_name=request_done"
+          ],
+          "part": "web",
+          "where": [
+            "attr.duration_ms>=0"
+          ]
+        }
+      ],
+      "title": "Slowest 5% wait over",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "id": "slowest",
+      "options": {
+        "limit": 6,
+        "slow_above": 1000,
+        "unit": "ms"
+      },
+      "queries": [
+        {
+          "agg": [
+            "quantile:attr.duration_ms:0.95"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "id": "by-route",
+          "kind": "log-stats",
+          "limit": 20,
+          "or": [
+            "event_name=request_done",
+            "attr.event_name=request_done"
+          ],
+          "part": "web",
+          "sort": "quantile:attr.duration_ms:0.95:desc",
+          "where": [
+            "attr.route?",
+            "attr.duration_ms>=0"
+          ]
+        }
+      ],
+      "title": "Slowest routes, p95",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "id": "routes",
+      "options": {
+        "limit": 6,
+        "tone": "traffic"
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "id": "by-route",
+          "kind": "log-stats",
+          "limit": 20,
+          "part": "web",
+          "sort": "count:desc",
+          "where": [
+            "attr.route?"
+          ]
+        }
+      ],
+      "title": "Most used routes",
+      "type": "bars"
+    }
+  ],
+  "project": "logs-only",
+  "schema": "infrensic.dashboard/1",
+  "time": {
+    "default": "1h"
+  },
+  "title": "Logs only"
+}

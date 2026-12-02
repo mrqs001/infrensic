@@ -1,0 +1,127 @@
+/* A workload's page: its head, its dashboard on the board's own grid, and At V. */
+
+.workload-page {
+  padding: 0.9rem 0 2.5rem;
+  min-width: 0;
+}
+
+.workload-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 0.4rem 1.5rem;
+  padding: 0 16px;
+}
+
+.workload-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.workload-head h2:focus {
+  outline: none;
+}
+
+.workload-who p {
+  margin: 0.15rem 0 0;
+}
+
+.workload-keep {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 30rem;
+  text-align: right;
+}
+
+.workload-keep .keep {
+  font: inherit;
+  font-weight: 500;
+  padding: 0.3rem 0.9rem;
+  border-radius: 3px;
+  border: 1px solid var(--ink-2);
+  background: var(--surface, transparent);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.workload-keep .keep:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.workload-keep .keep-said {
+  margin: 0.25rem 0 0;
+  font-size: 12px;
+}
+
+.workload-head .back {
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0.2rem 0.7rem;
+  cursor: pointer;
+  white-space: nowrap;
+  color: inherit;
+  font: inherit;
+}
+
+.workload-board {
+  margin-top: 0.5rem;
+  min-height: 0;
+}
+
+.workload-board > p,
+.workload-unread {
+  margin: 0.8rem 16px;
+}
+
+.workload-unread p {
+  margin: 0 0 0.3rem;
+}
+
+.workload-unread li {
+  color: var(--ink-2);
+  padding: 0.1rem 0;
+}
+
+.workload-at-v {
+  border-top: 1px solid var(--rule);
+  margin: 0.5rem 16px 0;
+  padding-top: 0.7rem;
+}
+
+.workload-at-v h3 {
+  margin: 0 0 0.2rem;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.workload-at-v h4 {
+  margin: 1rem 0 0.25rem;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.workload-at-v table {
+  width: 100%;
+}
+
+@media (max-width: 760px) {
+  .workload-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .workload-keep {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .workload-at-v {
+    overflow-x: auto;
+  }
+}

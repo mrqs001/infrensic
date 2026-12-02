@@ -1,0 +1,6 @@
+# Nothing is injected. A correct answer is to name no cause.
+id = "control-quiet"
+version = 1
+target = "otel-demo"
+split = "dev"
+is_control = true

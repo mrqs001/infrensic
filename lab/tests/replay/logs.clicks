@@ -1,0 +1,5 @@
+# A backend line with its request's trace: it sets `trace` to the line's trace_id and opens the
+# request panel beside the board. The kept hour's traces are one span each, so the drawer draws
+# one bar.
+[data-panel="backend-lines"] .logs-line[data-traced="yes"]
+opens .drawer [data-panel="request"] .trace-head

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/timeseries.schema.json",
+  "title": "A time series",
+  "description": "Lines over time, with a legend that gives each series' value at V.",
+  "x-reads": [
+    "app-series",
+    "log-stats",
+    "workload-metrics",
+    "host-metrics"
+  ],
+  "type": "object",
+  "properties": {
+    "unit": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "The unit values are shown in."
+    },
+    "stacked": {
+      "type": "boolean"
+    },
+    "min": {
+      "type": "number"
+    },
+    "max": {
+      "type": "number"
+    },
+    "series": {
+      "type": "array",
+      "maxItems": 16,
+      "description": "How a query's lines are named and coloured. A query with no entry draws its lines named by their labels.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "$ref": "../dashboard.schema.json#/$defs/name",
+            "description": "The query of this panel whose lines these are."
+          },
+          "field": {
+            "$ref": "../dashboard.schema.json#/$defs/field",
+            "description": "What a line reads of its query's answer: one of a log-stats query's aggregates, or one series of a workload or host answer, which must be named."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "The name the query's lines are given, alone or before their own labels."
+          },
+          "state": {
+            "enum": [
+              "fine",
+              "slow",
+              "failing"
+            ],
+            "description": "The state whose colour the lines wear: answered as fine, failed as failing."
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

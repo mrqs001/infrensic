@@ -1,0 +1,128 @@
+# Collector for the orchard workloads in lab/targets/app/manifests.yaml.
+extensions:
+  health_check: {endpoint: "0.0.0.0:13133"}
+
+receivers:
+  otlp:
+    protocols:
+      grpc: {endpoint: "0.0.0.0:4317"}
+      http: {endpoint: "0.0.0.0:4318"}
+
+  # Each glob selects one container, including all replicas of its Deployment.
+  filelog/backend:
+    include: ["/var/log/pods/orchard_backend-*/backend/*.log"]
+    start_at: end
+    include_file_path: true
+    include_file_name: false
+    operators:
+      - &container {type: container}
+      - &json {type: json_parser, if: 'body matches "^\\{"', parse_from: body, parse_to: attributes}
+      - &severity {type: severity_parser, if: 'attributes.level != nil', parse_from: attributes.level}
+      - {type: add, field: 'resource["service.name"]', value: orchard-api}
+      - &service_ns {type: add, field: 'resource["service.namespace"]', value: orchard}
+      - &pod_ns {type: add, field: 'resource["k8s.namespace.name"]', value: orchard}
+  filelog/importer:
+    include: ["/var/log/pods/orchard_importer-*/importer/*.log"]
+    start_at: end
+    include_file_path: true
+    include_file_name: false
+    operators:
+      - *container
+      - *json
+      - *severity
+      - {type: add, field: 'resource["service.name"]', value: orchard-importer}
+      - *service_ns
+      - *pod_ns
+  filelog/frontend:
+    include: ["/var/log/pods/orchard_frontend-vite-*/static/*.log"]
+    start_at: end
+    include_file_path: true
+    include_file_name: false
+    operators:
+      - *container
+      - *json
+      - {type: add, field: 'resource["service.name"]', value: orchard-frontend}
+      - *service_ns
+      - *pod_ns
+
+  # A batch job in a separate namespace uses the backend log format.
+  filelog/packer:
+    include: ["/var/log/pods/lab-jobs_packer-*/packer/*.log"]
+    start_at: end
+    include_file_path: true
+    include_file_name: false
+    operators:
+      - *container
+      - *json
+      - *severity
+      - {type: add, field: 'resource["service.name"]', value: orchard-packer}
+      - *service_ns
+      - {type: add, field: 'resource["k8s.namespace.name"]', value: lab-jobs}
+
+  prometheus:
+    config:
+      global: {scrape_interval: 15s}
+      scrape_configs:
+        - job_name: backend
+          scrape_interval: 10s
+          dns_sd_configs:
+            - {names: ["_http._tcp.backend-pods.orchard.svc.cluster.local"], type: SRV, refresh_interval: 15s}
+        - job_name: postgres-exporter
+          static_configs: [{targets: ["postgres-exporter:9187"]}]
+        - job_name: otel-collector
+          static_configs: [{targets: ["127.0.0.1:8888"]}]
+        - job_name: victoria-metrics
+          static_configs: [{targets: ["victoria-metrics-http:8428"]}]
+        - job_name: victoria-logs
+          static_configs: [{targets: ["victoria-logs-http:9428"]}]
+        - job_name: victoria-traces
+          static_configs: [{targets: ["victoria-traces-http:10428"]}]
+        - job_name: kubernetes-cadvisor
+          scheme: https
+          metrics_path: /metrics/cadvisor
+          scrape_interval: 30s
+          bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+          tls_config: {ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt}
+          kubernetes_sd_configs: [{role: node}]
+          relabel_configs:
+            - {source_labels: [__meta_kubernetes_node_name], target_label: node}
+            - {source_labels: [__meta_kubernetes_node_name], target_label: instance}
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: "container_cpu_usage_seconds_total|container_memory_working_set_bytes|machine_cpu_cores|machine_memory_bytes"
+              action: keep
+
+processors:
+  memory_limiter: {check_interval: 2s, limit_mib: 256, spike_limit_mib: 64}
+  batch: {send_batch_size: 1024, timeout: 5s}
+  geoip/client:
+    providers: {maxmind: {database_path: /geoip/GeoLite2-City.mmdb}}
+    context: record
+    attributes: [client_ip]
+
+exporters:
+  otlphttp/victoriametrics:
+    metrics_endpoint: http://victoria-metrics-http:8428/opentelemetry/v1/metrics
+    encoding: proto
+    compression: gzip
+    timeout: 10s
+    retry_on_failure: &retry {enabled: true, max_elapsed_time: 60s}
+    sending_queue: &queue {enabled: true, queue_size: 200}
+  otlphttp/victorialogs:
+    logs_endpoint: http://victoria-logs-http:9428/insert/opentelemetry/v1/logs
+    headers: {VL-Stream-Fields: "service.name,service.namespace,deployment.environment.name,k8s.namespace.name"}
+    timeout: 10s
+    retry_on_failure: *retry
+    sending_queue: *queue
+  otlphttp/victoriatraces:
+    traces_endpoint: http://victoria-traces-http:10428/insert/opentelemetry/v1/traces
+    timeout: 10s
+    retry_on_failure: *retry
+    sending_queue: *queue
+
+service:
+  extensions: [health_check]
+  pipelines:
+    metrics: {receivers: [prometheus], processors: [memory_limiter, batch], exporters: [otlphttp/victoriametrics]}
+    logs: {receivers: [otlp, filelog/frontend, filelog/backend, filelog/importer, filelog/packer], processors: [memory_limiter, geoip/client, batch], exporters: [otlphttp/victorialogs]}
+    traces: {receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/victoriatraces]}

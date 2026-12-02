@@ -1,0 +1,75 @@
+{
+  "schema": "infrensic.dashboard/1",
+  "title": "Tables",
+  "project": "orchard",
+  "time": {
+    "default": "1h"
+  },
+  "panels": [
+    {
+      "id": "slowest-requests",
+      "type": "table",
+      "title": "The 20 slowest requests",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 14,
+        "h": 14
+      },
+      "queries": [
+        {
+          "id": "a",
+          "kind": "traces",
+          "order": "duration",
+          "limit": 20
+        }
+      ]
+    },
+    {
+      "id": "routes",
+      "type": "table",
+      "title": "The backend's requests by route",
+      "grid": {
+        "x": 14,
+        "y": 0,
+        "w": 10,
+        "h": 14
+      },
+      "options": {
+        "columns": [
+          {
+            "field": "attr.route",
+            "title": "Route"
+          },
+          {
+            "field": "count",
+            "title": "Requests"
+          },
+          {
+            "field": "avg:attr.duration_ms",
+            "title": "Mean, ms"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "a",
+          "kind": "log-stats",
+          "part": "backend",
+          "where": [
+            "attr.event_name=http_request_completed"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "count",
+            "avg:attr.duration_ms"
+          ],
+          "sort": "count:desc",
+          "limit": 30
+        }
+      ]
+    }
+  ]
+}

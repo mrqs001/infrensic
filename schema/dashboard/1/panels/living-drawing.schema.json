@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/living-drawing.schema.json",
+  "title": "The living drawing",
+  "description": "The app drawn as its parts, each with its figures, coloured by health.",
+  "x-reads": [
+    "app-series",
+    "log-stats",
+    "workload-metrics",
+    "host-metrics"
+  ],
+  "type": "object",
+  "properties": {
+    "parts": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Each part of the project drawn, where it is placed.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "part",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "part": {
+            "$ref": "../dashboard.schema.json#/$defs/name"
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "figures": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "../dashboard.schema.json#/$defs/figure"
+            },
+            "description": "The part's figures, each one value at V."
+          },
+          "opens": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "../dashboard.schema.json#/$defs/name"
+            },
+            "description": "The ids of other panels of this dashboard that a click opens."
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "maxItems": 400,
+      "description": "Edges between parts. Dots move only along an edge with a rate.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from_part",
+          "to_part"
+        ],
+        "properties": {
+          "from_part": {
+            "$ref": "../dashboard.schema.json#/$defs/name"
+          },
+          "to_part": {
+            "$ref": "../dashboard.schema.json#/$defs/name"
+          },
+          "rate": {
+            "$ref": "../dashboard.schema.json#/$defs/figure"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "parts"
+  ]
+}

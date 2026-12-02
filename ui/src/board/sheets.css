@@ -1,0 +1,419 @@
+/* The sheets beside the grid: the JSON pane and the history. Each is glass over the ground, as
+   the side editor is, in its place. The text is the one place a fixed-width face is used. */
+
+.sheet {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  margin: 16px 16px 16px 0;
+  padding: 12px 14px 14px;
+  background: linear-gradient(180deg, rgba(18, 25, 38, 0.94), rgba(15, 20, 28, 0.94));
+  border: 1px solid var(--stage-rule);
+  border-radius: 14px;
+  box-shadow: var(--panel-shadow), 0 0 0 1px rgba(120, 170, 255, 0.03), 0 24px 60px -30px rgba(57, 135, 229, 0.35);
+  font-size: 13px;
+}
+
+.sheet .editor-head {
+  margin-bottom: 0;
+}
+
+.sheet h2:focus {
+  outline: none;
+}
+
+.sheet h2:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A sheet with no board beside it: a removed dashboard's history. */
+.board-work-alone > .sheet {
+  grid-column: 2;
+}
+
+/* ---- The JSON pane. ---- */
+
+.json-pane {
+  overflow: hidden;
+}
+
+/* The text's state: an open ring as stored or checking, a disc once it
+   checked, a triangle while the grid is behind it. The words are in ink. */
+.json-status {
+  position: relative;
+  margin: 0;
+  padding: 6px 10px 6px 26px;
+  font-size: 12px;
+  color: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.json-status::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 11px;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--state-unknown);
+  border-radius: 50%;
+}
+
+.json-status.fine::before {
+  border: 0;
+  background: var(--state-fine);
+  box-shadow: 0 0 6px rgba(62, 224, 196, 0.6);
+}
+
+.json-status.behind {
+  color: var(--ink);
+  border-color: rgba(255, 184, 77, 0.28);
+  background: rgba(255, 184, 77, 0.04);
+}
+
+.json-status.behind::before {
+  width: 9px;
+  height: 8px;
+  left: 9px;
+  top: 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--state-slow);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.json-text {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 0;
+  height: min(60vh, 640px);
+  overflow: hidden;
+  background: #0b1018;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), inset 0 12px 24px -18px rgba(0, 0, 0, 0.8);
+}
+
+.json-text:focus-within {
+  border-color: rgba(120, 170, 255, 0.45);
+  box-shadow: 0 0 0 1px rgba(120, 170, 255, 0.15), inset 0 12px 24px -18px rgba(0, 0, 0, 0.8);
+}
+
+.json-lines,
+.json-text textarea {
+  margin: 0;
+  padding: 8px 10px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 18px;
+  tab-size: 2;
+}
+
+.json-lines {
+  min-width: 2.5em;
+  padding-right: 8px;
+  text-align: right;
+  color: var(--ink-3);
+  border-right: 1px solid var(--rule);
+  user-select: none;
+  will-change: transform;
+}
+
+.json-text textarea {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  resize: none;
+  border: 0;
+  outline: none;
+  overflow: auto;
+  white-space: pre;
+  color: var(--ink);
+  background: transparent;
+  caret-color: var(--s1);
+}
+
+.json-text textarea::selection {
+  background: rgba(57, 135, 229, 0.4);
+}
+
+.json-size {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.json-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.json-problems button {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 10px 6px 26px;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+  border: 1px solid rgba(255, 92, 138, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 92, 138, 0.05);
+}
+
+/* The failing diamond. */
+.json-problems button::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 11px;
+  width: 6px;
+  height: 6px;
+  background: var(--state-failing);
+  transform: rotate(45deg);
+}
+
+.json-problems button:hover {
+  border-color: rgba(255, 92, 138, 0.5);
+}
+
+.json-where {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+/* ---- The history. ---- */
+
+.history-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 14px;
+  display: grid;
+  gap: 6px;
+  position: relative;
+}
+
+/* The versions on one line of time, newest at the top. */
+.history-rows::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(120, 170, 255, 0.45), var(--rule));
+}
+
+.history-rows > li {
+  position: relative;
+  padding: 7px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.history-rows > li::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1.5px solid var(--edge);
+}
+
+.history-rows > li:first-child::before {
+  border-color: var(--s1);
+  box-shadow: 0 0 8px rgba(57, 135, 229, 0.6);
+}
+
+.history-rows > li.shown {
+  border-color: rgba(120, 170, 255, 0.4);
+  background: rgba(120, 170, 255, 0.06);
+}
+
+.history-rows > li.removed {
+  border-style: dashed;
+}
+
+.history-rows > li.removed::before {
+  background: transparent;
+  border-color: var(--state-unknown);
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.history-actions {
+  margin-left: auto;
+}
+
+.history-version {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-marks {
+  display: flex;
+  gap: 4px;
+}
+
+.mark {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+}
+
+.mark.shown {
+  color: var(--ink);
+  border-color: rgba(120, 170, 255, 0.45);
+}
+
+.history-who,
+.history-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-size {
+  margin-left: 8px;
+}
+
+.history-note {
+  color: var(--ink);
+}
+
+.history-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.history-actions button {
+  border: 1px solid #1f2a38;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  padding: 0.1rem 0.55rem;
+  cursor: pointer;
+}
+
+.history-actions button:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: rgba(120, 170, 255, 0.45);
+}
+
+/* A button inside a sentence reads as a link: underlined, in ink. */
+.inline-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(120, 170, 255, 0.6);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.inline-button:hover {
+  text-decoration-color: var(--ink);
+}
+
+.history-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.history-problems {
+  margin: 6px 0 0;
+  padding: 0.35rem 0.6rem 0.35rem 1.4rem;
+  font-size: 12px;
+  color: var(--ink);
+  border-left: 3px solid var(--state-failing);
+}
+
+.sheet-problem {
+  margin: 0;
+  color: var(--ink);
+}
+
+/* An old version, shown read only: its words in the bar's note, with its two ways out. */
+.board-old {
+  color: var(--ink-2);
+}
+
+/* ---- The dashboard menu's making and removing. ---- */
+
+.menu-actions {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--rule);
+}
+
+.menu-buttons {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.menu-buttons .menu-more {
+  width: auto;
+}
+
+.menu-more.danger:hover {
+  border-color: rgba(255, 92, 138, 0.6);
+}
+
+.menu-form {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.25rem 0.35rem;
+}
+
+.menu-form label {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.menu-form input {
+  padding: 4px 7px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.menu-form .menu-note {
+  padding: 0;
+}

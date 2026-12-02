@@ -1,0 +1,359 @@
+{
+  "panels": [
+    {
+      "grid": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": "flow",
+      "options": {
+        "parts": [
+          {
+            "figures": [
+              {
+                "label": "requests a second",
+                "tone": "traffic",
+                "unit": "req/s",
+                "value": {
+                  "query": "api-rate"
+                }
+              },
+              {
+                "failing_above": 0.05,
+                "label": "failed with 5xx",
+                "unit": "%",
+                "value": {
+                  "ratio": [
+                    "api-failed",
+                    "api-rate"
+                  ]
+                }
+              }
+            ],
+            "opens": [
+              "api-lines",
+              "answered",
+              "failures",
+              "routes"
+            ],
+            "part": "api",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "part": "db",
+            "x": 768,
+            "y": 17
+          }
+        ]
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "api-rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "rate",
+          "id": "api-failed",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~5.."
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Counter only",
+      "type": "living-drawing"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "id": "requests",
+      "options": {
+        "area": {
+          "query": "rate"
+        },
+        "figure": {
+          "tone": "traffic",
+          "unit": "req/s",
+          "value": {
+            "query": "rate"
+          }
+        }
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Requests a second",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "id": "failed",
+      "options": {
+        "figure": {
+          "failing_above": 0.05,
+          "unit": "%",
+          "value": {
+            "ratio": [
+              "failed",
+              "rate"
+            ]
+          }
+        },
+        "of": 1
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~5..",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Failed with 5xx",
+      "type": "ring"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 8,
+        "x": 0,
+        "y": 10
+      },
+      "id": "answered",
+      "options": {
+        "series": [
+          {
+            "label": "answered, 2xx to 4xx",
+            "query": "answered",
+            "state": "fine"
+          },
+          {
+            "label": "failed, 5xx",
+            "query": "failed",
+            "state": "failing"
+          }
+        ],
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "answered",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code!~5..",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~5..",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Answered and failed, a second",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 8,
+        "x": 8,
+        "y": 10
+      },
+      "id": "failures",
+      "options": {
+        "series": [
+          {
+            "label": "client",
+            "query": "client"
+          },
+          {
+            "label": "server",
+            "query": "server"
+          }
+        ],
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.http.response.status_code"
+          ],
+          "fn": "rate",
+          "id": "client",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~4..",
+            "label.http.route=$route"
+          ],
+          "window_s": 300
+        },
+        {
+          "by": [
+            "label.http.response.status_code"
+          ],
+          "fn": "rate",
+          "id": "server",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~5..",
+            "label.http.route=$route"
+          ],
+          "window_s": 300
+        }
+      ],
+      "title": "Errors by status, a second",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 5,
+        "w": 8,
+        "x": 16,
+        "y": 10
+      },
+      "id": "routes",
+      "options": {
+        "limit": 6,
+        "tone": "traffic"
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "by": [
+            "attr.http.route"
+          ],
+          "id": "by-route",
+          "kind": "log-stats",
+          "limit": 20,
+          "part": "api",
+          "sort": "count:desc",
+          "where": [
+            "attr.http.route?",
+            "attr.http.route!~/healthz"
+          ]
+        }
+      ],
+      "title": "Most used routes",
+      "type": "bars"
+    },
+    {
+      "drawer": true,
+      "grid": {
+        "h": 12,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": "api-lines",
+      "options": {
+        "fields": [
+          "attr.http.route"
+        ]
+      },
+      "queries": [
+        {
+          "id": "lines",
+          "kind": "app-logs",
+          "limit": 200,
+          "part": "api"
+        }
+      ],
+      "title": "Lines of api",
+      "type": "logs"
+    }
+  ],
+  "project": "counter-only",
+  "schema": "infrensic.dashboard/1",
+  "time": {
+    "default": "1h"
+  },
+  "title": "Counter only",
+  "variables": [
+    {
+      "any": true,
+      "name": "route",
+      "query": {
+        "kind": "label-values",
+        "label": "http.route",
+        "metric": "http_server_requests_total",
+        "part": "api"
+      },
+      "title": "Route"
+    }
+  ]
+}

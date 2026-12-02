@@ -1,0 +1,89 @@
+{
+  "project": "quiet-shared",
+  "project_version": 1,
+  "k": 900,
+  "from_ns": 1800000000000000000,
+  "to_ns": 1800003600000000000,
+  "parts": [
+    {
+      "id": "api",
+      "is": "source",
+      "state": null,
+      "counters": [
+        {
+          "name": "http_server_requests_total",
+          "route_key": "http.route",
+          "status_key": "http.response.status_code",
+          "routes": [
+            "/",
+            "/cart"
+          ],
+          "health_routes": [],
+          "increase": 5400.0
+        }
+      ],
+      "histograms": [
+        {
+          "name": "http_server_request_duration_seconds",
+          "unit": "s",
+          "route_key": "http.route",
+          "status_key": "http.response.status_code",
+          "count": 5400.0,
+          "p95": 0.31
+        }
+      ],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    },
+    {
+      "id": "shared",
+      "is": "source",
+      "state": null,
+      "counters": [
+        {
+          "name": "cache_http_requests_total",
+          "route_key": "route",
+          "status_key": "code",
+          "routes": [
+            "/get"
+          ],
+          "health_routes": [],
+          "increase": 0.0
+        }
+      ],
+      "histograms": [
+        {
+          "name": "cache_request_duration_seconds",
+          "unit": "s",
+          "route_key": null,
+          "status_key": null,
+          "count": 0.0,
+          "p95": null
+        }
+      ],
+      "logs": {
+        "lines": 4,
+        "route_field": "attr.route",
+        "duration_field": {
+          "field": "attr.latency_ms",
+          "unit": "ms"
+        },
+        "event_name": null
+      },
+      "spans": {
+        "traces": 9
+      },
+      "clients": {
+        "field": "attr.client.address",
+        "distinct": 0,
+        "geo_field": null
+      },
+      "gpu": []
+    }
+  ],
+  "edges": [],
+  "complete": true,
+  "said": []
+}

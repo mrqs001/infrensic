@@ -1,0 +1,7 @@
+# Compare the held map for orchard, lab-stack, all workloads and unclaimed workloads.
+/v1/now?project=orchard
+/v1/now?project=lab-stack
+/v1/graph?at=$v&k=$k&project=orchard
+/v1/graph?at=$v&k=$k&project=lab-stack
+/v1/graph?at=$v&k=$k
+/v1/graph?at=$v&k=$k&unclaimed=yes

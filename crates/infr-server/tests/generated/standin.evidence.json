@@ -1,0 +1,114 @@
+{
+  "project": "standin",
+  "project_version": 1,
+  "k": 5120,
+  "from_ns": 1800000000000000000,
+  "to_ns": 1800003600000000000,
+  "parts": [
+    {
+      "id": "web",
+      "is": "source",
+      "state": null,
+      "counters": [
+        {
+          "name": "standin_http_server_requests_total",
+          "route_key": "route",
+          "status_key": "status",
+          "routes": [
+            "/",
+            "/healthz",
+            "/item/{id}",
+            "/search"
+          ],
+          "health_routes": [
+            "/healthz"
+          ],
+          "increase": 7200.0
+        }
+      ],
+      "histograms": [
+        {
+          "name": "standin_http_server_request_duration_seconds",
+          "unit": "s",
+          "route_key": "route",
+          "status_key": "status",
+          "count": 7200.0,
+          "p95": 0.17
+        }
+      ],
+      "logs": {
+        "lines": 7200,
+        "route_field": "attr.route",
+        "duration_field": {
+          "field": "attr.duration_ms",
+          "unit": "ms"
+        },
+        "event_name": null
+      },
+      "spans": {
+        "traces": 10
+      },
+      "clients": {
+        "field": "attr.client_ip",
+        "distinct": 5,
+        "geo_field": "attr.geo.country.iso_code"
+      },
+      "gpu": []
+    },
+    {
+      "id": "store",
+      "is": "source",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": null,
+      "spans": {
+        "traces": 10
+      },
+      "clients": null,
+      "gpu": []
+    },
+    {
+      "id": "landing",
+      "is": "none",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    },
+    {
+      "id": "curated",
+      "is": "none",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    },
+    {
+      "id": "output",
+      "is": "none",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    }
+  ],
+  "edges": [
+    {
+      "from_part": "web",
+      "to_part": "store",
+      "connections": 48
+    }
+  ],
+  "complete": true,
+  "said": []
+}

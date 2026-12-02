@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/project/1/project.schema.json",
+  "title": "An Infrensic project",
+  "description": "A project: its parts, each a workload on the map, a telemetry source, or a part with no counterpart; the clusters its workloads name; its landing dashboard; and the fields its enrichers read.",
+  "x-version": "infrensic.project/1",
+  "type": "object",
+  "required": [
+    "schema",
+    "name",
+    "title",
+    "parts",
+    "landing"
+  ],
+  "unevaluatedProperties": false,
+  "properties": {
+    "schema": {
+      "const": "infrensic.project/1"
+    },
+    "name": {
+      "$ref": "#/$defs/name"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "clusters": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "producers"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/name"
+          },
+          "producers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          }
+        }
+      },
+      "description": "Each cluster the project's workloads name, with the producers that are its nodes."
+    },
+    "parts": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/part"
+      }
+    },
+    "landing": {
+      "$ref": "#/$defs/name"
+    },
+    "enrichers": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "fields"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "geo",
+              "user-agent"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "pattern": "^(attr|resource)\\.\\S{1,128}$"
+            }
+          }
+        }
+      },
+      "description": "The fields each enricher reads, the first a row has first."
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "description": "A part: a workload, a source, or neither.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/name"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "workload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "authority",
+            "kind",
+            "namespace",
+            "name"
+          ],
+          "properties": {
+            "authority": {
+              "type": "string",
+              "pattern": "^(cluster:[a-z0-9][a-z0-9-]{0,62}|host:[0-9a-f]{32})$"
+            },
+            "kind": {
+              "enum": [
+                "K8s",
+                "Compose",
+                "Container",
+                "Unit",
+                "Process"
+              ]
+            },
+            "namespace": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            }
+          }
+        },
+        "source": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "description": "Resource attributes a source of the part has, all of them."
+        },
+        "from_any_sender": {
+          "type": "boolean",
+          "description": "Matching sources of any sender, not only the project's own."
+        }
+      },
+      "not": {
+        "required": [
+          "workload",
+          "source"
+        ]
+      },
+      "dependentRequired": {
+        "from_any_sender": [
+          "source"
+        ]
+      }
+    }
+  }
+}

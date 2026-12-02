@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/queries/traces.schema.json",
+  "title": "Traces",
+  "description": "Traces picked by their spans in the window and read whole. The page gives the time range, V and K; a query never names them.",
+  "x-binding": {
+    "route": "/v1/app/traces",
+    "fields": [
+      {
+        "from": "order",
+        "to": "order",
+        "how": "once",
+        "type": "text"
+      },
+      {
+        "from": "limit",
+        "to": "limit",
+        "how": "once",
+        "type": "number"
+      },
+      {
+        "from": "part",
+        "to": "part",
+        "how": "once",
+        "type": "text"
+      },
+      {
+        "from": "where",
+        "to": "where",
+        "how": "repeated",
+        "type": "condition"
+      },
+      {
+        "from": "or",
+        "to": "or",
+        "how": "repeated",
+        "type": "condition"
+      },
+      {
+        "from": "workload",
+        "to": "workload",
+        "how": "workload-joined",
+        "type": "workload"
+      }
+    ],
+    "page": [
+      "from",
+      "to",
+      "k",
+      "project",
+      "project_version"
+    ],
+    "step": "none",
+    "v": null
+  },
+  "properties": {
+    "order": {
+      "enum": [
+        "newest",
+        "duration",
+        "errors"
+      ],
+      "description": "newest unless said."
+    },
+    "limit": {
+      "$ref": "../dashboard.schema.json#/$defs/integer",
+      "description": "At most this many traces, 1 to 1000."
+    },
+    "part": {
+      "$ref": "../dashboard.schema.json#/$defs/name",
+      "description": "Only the rows of this part of the dashboard's project."
+    },
+    "where": {
+      "$ref": "../dashboard.schema.json#/$defs/conditions",
+      "description": "Conditions that all hold: label.KEY, attr.KEY, resource.KEY or a row's own field, an operator, and a value."
+    },
+    "or": {
+      "$ref": "../dashboard.schema.json#/$defs/conditions",
+      "description": "Conditions of which at least one holds."
+    },
+    "workload": {
+      "$ref": "../dashboard.schema.json#/$defs/workload",
+      "description": "Only the sources tied to this workload, as the map names it."
+    }
+  },
+  "examples": [
+    {
+      "id": "slowest",
+      "kind": "traces",
+      "order": "duration",
+      "limit": 20
+    }
+  ]
+}

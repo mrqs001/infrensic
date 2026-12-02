@@ -1,0 +1,3 @@
+# logs-orchard-backend: Logs of orchard's part backend, as a board's drawer links it: the part chosen in the menu, its lines alone
+address ?view=logs&project=orchard&$held&part=backend
+settle table.lines

@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/2/dashboard.schema.json",
+  "title": "A test dashboard, version 2",
+  "description": "Version 2 of a schema set for tests: version 2 calls the title heading, and a series' metric metric.",
+  "x-version": "infrensic.dashboard/2",
+  "x-readers": "1",
+  "type": "object",
+  "required": [
+    "schema",
+    "heading",
+    "project",
+    "panels"
+  ],
+  "properties": {
+    "schema": {
+      "const": "infrensic.dashboard/2"
+    },
+    "heading": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project": {
+      "$ref": "#/$defs/name"
+    },
+    "time": {
+      "type": "object"
+    },
+    "panels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/panel"
+      }
+    }
+  },
+  "unevaluatedProperties": false,
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "figure": {
+      "type": "object",
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "value": {
+          "type": "object"
+        }
+      }
+    },
+    "grid": {
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/name"
+        },
+        "kind": {
+          "enum": [
+            "app-series"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "app-series"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/app-series.schema.json"
+          }
+        }
+      ]
+    },
+    "panel": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "grid"
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/name"
+        },
+        "type": {
+          "enum": [
+            "stat"
+          ]
+        },
+        "grid": {
+          "$ref": "#/$defs/grid"
+        },
+        "options": {
+          "$ref": "panels/stat.schema.json"
+        },
+        "queries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/query"
+          }
+        }
+      }
+    }
+  }
+}

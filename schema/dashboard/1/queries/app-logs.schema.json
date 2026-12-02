@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/queries/app-logs.schema.json",
+  "title": "Log lines",
+  "description": "Lines of the window, newest first unless said, with a cursor for the next page. The page gives the time range, V and K; a query never names them.",
+  "x-binding": {
+    "route": "/v1/app/logs",
+    "fields": [
+      {
+        "from": "text",
+        "to": "text",
+        "how": "once",
+        "type": "text"
+      },
+      {
+        "from": "order",
+        "to": "order",
+        "how": "once",
+        "type": "text"
+      },
+      {
+        "from": "limit",
+        "to": "limit",
+        "how": "once",
+        "type": "number"
+      },
+      {
+        "from": "part",
+        "to": "part",
+        "how": "once",
+        "type": "text"
+      },
+      {
+        "from": "where",
+        "to": "where",
+        "how": "repeated",
+        "type": "condition"
+      },
+      {
+        "from": "or",
+        "to": "or",
+        "how": "repeated",
+        "type": "condition"
+      },
+      {
+        "from": "workload",
+        "to": "workload",
+        "how": "workload-joined",
+        "type": "workload"
+      }
+    ],
+    "page": [
+      "from",
+      "to",
+      "k",
+      "project",
+      "project_version"
+    ],
+    "step": "none",
+    "v": null
+  },
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "Words the line's body holds."
+    },
+    "order": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "newest, or FIELD:desc or FIELD:asc such as attr.duration_ms:desc."
+    },
+    "limit": {
+      "$ref": "../dashboard.schema.json#/$defs/integer",
+      "description": "At most this many lines, 1 to 1000."
+    },
+    "part": {
+      "$ref": "../dashboard.schema.json#/$defs/name",
+      "description": "Only the rows of this part of the dashboard's project."
+    },
+    "where": {
+      "$ref": "../dashboard.schema.json#/$defs/conditions",
+      "description": "Conditions that all hold: label.KEY, attr.KEY, resource.KEY or a row's own field, an operator, and a value."
+    },
+    "or": {
+      "$ref": "../dashboard.schema.json#/$defs/conditions",
+      "description": "Conditions of which at least one holds."
+    },
+    "workload": {
+      "$ref": "../dashboard.schema.json#/$defs/workload",
+      "description": "Only the sources tied to this workload, as the map names it."
+    }
+  },
+  "examples": [
+    {
+      "id": "lines",
+      "kind": "app-logs",
+      "where": [
+        "attr.route=/a"
+      ]
+    }
+  ]
+}

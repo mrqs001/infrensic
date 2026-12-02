@@ -1,0 +1,453 @@
+{
+  "schema": "infrensic.dashboard/1",
+  "title": "Every type",
+  "project": "standin",
+  "time": {
+    "default": "1h"
+  },
+  "variables": [
+    {
+      "name": "route",
+      "title": "Route",
+      "query": {
+        "kind": "label-values",
+        "metric": "standin_http_server_requests_total",
+        "label": "route"
+      }
+    },
+    {
+      "name": "trace",
+      "title": "Trace",
+      "query": {
+        "kind": "log-values",
+        "field": "trace_id"
+      }
+    }
+  ],
+  "panels": [
+    {
+      "id": "flow",
+      "type": "living-drawing",
+      "title": "The stand-in",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "parts": [
+          {
+            "part": "web",
+            "x": 120,
+            "y": 80,
+            "figures": [
+              {
+                "value": {
+                  "query": "web-rate"
+                },
+                "unit": "req/s"
+              }
+            ],
+            "opens": [
+              "requests"
+            ]
+          },
+          {
+            "part": "store",
+            "x": 360,
+            "y": 80,
+            "figures": [
+              {
+                "value": {
+                  "query": "store-rate"
+                },
+                "unit": "req/s"
+              }
+            ]
+          },
+          {
+            "part": "landing",
+            "x": 120,
+            "y": 240
+          },
+          {
+            "part": "curated",
+            "x": 360,
+            "y": 240
+          },
+          {
+            "part": "output",
+            "x": 600,
+            "y": 240
+          }
+        ],
+        "edges": [
+          {
+            "from_part": "web",
+            "to_part": "store",
+            "rate": {
+              "value": {
+                "query": "item-rate"
+              },
+              "unit": "req/s"
+            }
+          },
+          {
+            "from_part": "landing",
+            "to_part": "curated"
+          },
+          {
+            "from_part": "curated",
+            "to_part": "output"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "web-rate",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "fn": "rate",
+          "part": "web"
+        },
+        {
+          "id": "store-rate",
+          "kind": "app-series",
+          "name": "standin_store_requests_total",
+          "fn": "rate",
+          "part": "store"
+        },
+        {
+          "id": "item-rate",
+          "kind": "app-series",
+          "name": "standin_http_client_requests_total",
+          "fn": "rate",
+          "where": [
+            "label.peer_service=standin-store"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "type": "stat",
+      "title": "Requests",
+      "grid": {
+        "x": 0,
+        "y": 8,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "figure": {
+          "value": {
+            "query": "rate"
+          },
+          "unit": "req/s"
+        },
+        "area": {
+          "query": "rate"
+        }
+      },
+      "queries": [
+        {
+          "id": "rate",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "fn": "rate",
+          "where": [
+            "label.route=$route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "answered",
+      "type": "timeseries",
+      "title": "Answered, by status",
+      "grid": {
+        "x": 6,
+        "y": 8,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "fn": "rate",
+          "by": [
+            "label.status"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "routes",
+      "type": "bars",
+      "title": "Lines by route",
+      "grid": {
+        "x": 18,
+        "y": 8,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "limit": 10
+      },
+      "queries": [
+        {
+          "id": "by-route",
+          "kind": "log-stats",
+          "by": [
+            "attr.route"
+          ],
+          "agg": [
+            "count"
+          ],
+          "sort": "count:desc",
+          "limit": 10
+        }
+      ]
+    },
+    {
+      "id": "failed",
+      "type": "ring",
+      "title": "Failed",
+      "grid": {
+        "x": 0,
+        "y": 12,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "figure": {
+          "value": {
+            "ratio": [
+              "failures",
+              "all"
+            ]
+          },
+          "failing_above": 0.05
+        },
+        "of": 1
+      },
+      "queries": [
+        {
+          "id": "failures",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "fn": "rate",
+          "where": [
+            "label.status=~5.."
+          ]
+        },
+        {
+          "id": "all",
+          "kind": "app-series",
+          "name": "standin_http_server_requests_total",
+          "fn": "rate"
+        }
+      ]
+    },
+    {
+      "id": "parts",
+      "type": "health",
+      "title": "Parts",
+      "grid": {
+        "x": 6,
+        "y": 12,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "tiles": [
+          {
+            "part": "web",
+            "figures": [
+              {
+                "value": {
+                  "query": "web-p95"
+                },
+                "unit": "s",
+                "slow_above": 1
+              }
+            ]
+          },
+          {
+            "part": "store"
+          },
+          {
+            "part": "landing"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "id": "web-p95",
+          "kind": "app-series",
+          "name": "standin_http_server_duration_seconds",
+          "fn": "quantile",
+          "q": 0.95,
+          "part": "web"
+        }
+      ]
+    },
+    {
+      "id": "slowest",
+      "type": "table",
+      "title": "The slowest requests",
+      "grid": {
+        "x": 18,
+        "y": 12,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "columns": [
+          {
+            "field": "root_name",
+            "title": "Request"
+          },
+          {
+            "field": "root_duration_ns",
+            "title": "Took"
+          }
+        ],
+        "opens": [
+          "request"
+        ]
+      },
+      "queries": [
+        {
+          "id": "slow",
+          "kind": "traces",
+          "order": "duration",
+          "limit": 20
+        }
+      ]
+    },
+    {
+      "id": "lines",
+      "type": "logs",
+      "title": "Lines",
+      "grid": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 6
+      },
+      "options": {
+        "fields": [
+          "attr.route",
+          "attr.status_code"
+        ]
+      },
+      "queries": [
+        {
+          "id": "web-lines",
+          "kind": "app-logs",
+          "part": "web",
+          "limit": 100
+        }
+      ]
+    },
+    {
+      "id": "request",
+      "type": "trace",
+      "title": "One request",
+      "grid": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 6
+      },
+      "queries": [
+        {
+          "id": "spans",
+          "kind": "trace",
+          "trace_id": "$trace"
+        }
+      ]
+    },
+    {
+      "id": "places",
+      "type": "geo",
+      "title": "Where people are",
+      "grid": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 6
+      },
+      "options": {
+        "by": "country"
+      },
+      "queries": [
+        {
+          "id": "countries",
+          "kind": "log-stats",
+          "by": [
+            "attr.geo.country.iso_code"
+          ],
+          "agg": [
+            "count"
+          ],
+          "part": "web"
+        }
+      ]
+    },
+    {
+      "id": "durations",
+      "type": "heatmap",
+      "title": "How long requests took",
+      "grid": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 6
+      },
+      "options": {
+        "unit": "s"
+      },
+      "queries": [
+        {
+          "id": "latency",
+          "kind": "app-series",
+          "name": "standin_http_server_duration_seconds",
+          "fn": "bucket_rate"
+        }
+      ]
+    },
+    {
+      "id": "custom",
+      "type": "html",
+      "title": "Items",
+      "grid": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "html": "<p>Items through each stage today.</p>"
+      },
+      "queries": [
+        {
+          "id": "items",
+          "kind": "app-series",
+          "name": "standin_stage_items_total",
+          "fn": "increase",
+          "by": [
+            "label.stage"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+# Runaway processes take the CPUs of back's host.
+id = "cpu-back"
+version = 2
+target = "systemd-shop"
+split = "dev"
+
+[[causes]]
+entity = "node/shop-back"
+cause_type = "resource-cpu"
+
+[[faults]]
+entity = "node/shop-back"
+probe = ['sh', '-c', 'systemctl list-units --no-legend --state=active "reindex-*.service" | wc -l']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-back"
+# Eight busy loops at a higher priority than the service, on a guest with two CPUs.
+start = ['sh', '-c', 'for i in 1 2 3 4 5 6 7 8; do systemd-run -q --unit=reindex-$i --nice=-10 sh -c "while :; do :; done"; done']
+stop = ['sh', '-c', 'systemctl stop "reindex-*.service"; true']

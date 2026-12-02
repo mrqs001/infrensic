@@ -1,0 +1,18 @@
+# Nothing goes wrong. The job scheduler on mid's host gets a harmless setting and a restart.
+id = "control-benign-cron"
+version = 1
+target = "systemd-shop"
+split = "dev"
+is_control = true
+
+[[distractors]]
+entity = "node/shop-mid"
+probe = ['sh', '-c', 'systemctl cat cron | sha256sum']
+expires_s = 900
+
+[distractors.mechanism]
+kind = "node-shell"
+host = "shop-mid"
+# A setting that changes nothing, and a restart of a unit no request depends on.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/cron.service.d && printf "[Service]\nEnvironment=TZ=UTC\n" > /etc/systemd/system/cron.service.d/30-env.conf && systemctl daemon-reload && systemctl restart cron']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/cron.service.d && systemctl daemon-reload && systemctl restart cron']

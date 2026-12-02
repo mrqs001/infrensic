@@ -1,0 +1,21 @@
+# The front service is killed and kept from restarting.
+id = "kill-front"
+version = 1
+target = "systemd-shop"
+split = "sealed"
+
+[[causes]]
+entity = "front"
+cause_type = "process-killed"
+
+[[faults]]
+entity = "front"
+probe = ['sh', '-c', 'systemctl is-active front; true']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-front"
+# A drop-in turns restarts off, so the kill holds for the whole fault window.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/front.service.d && printf "[Service]\nRestart=no\n" > /etc/systemd/system/front.service.d/10-restart.conf && systemctl daemon-reload && systemctl kill --signal=KILL front']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/front.service.d && systemctl daemon-reload && systemctl reset-failed front; systemctl start front']

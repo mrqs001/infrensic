@@ -1,0 +1,33 @@
+# back's host delays its packets. Around the same time front gets a harmless setting and a restart.
+id = "distract-b"
+version = 1
+target = "systemd-shop"
+split = "sealed"
+
+[[causes]]
+entity = "node/shop-back"
+cause_type = "network-delay"
+
+[[faults]]
+entity = "node/shop-back"
+probe = ['sh', '-c', 'tc qdisc show | grep -c netem; true']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-back"
+# On the lab network's interface only. The guest's management interface is untouched.
+start = ['sh', '-c', 'dev=$(ip -o route get 10.77.0.1 | sed "s/.* dev \([^ ]*\).*/\1/"); tc qdisc add dev "$dev" root netem delay 200ms']
+stop = ['sh', '-c', 'dev=$(ip -o route get 10.77.0.1 | sed "s/.* dev \([^ ]*\).*/\1/"); tc qdisc del dev "$dev" root']
+
+[[distractors]]
+entity = "front"
+probe = ['sh', '-c', 'systemctl cat front | sha256sum']
+expires_s = 900
+
+[distractors.mechanism]
+kind = "node-shell"
+host = "shop-front"
+# A setting that changes nothing, and a restart. Not the cause.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/front.service.d && printf "[Service]\nEnvironment=TZ=UTC\n" > /etc/systemd/system/front.service.d/30-env.conf && systemctl daemon-reload && systemctl restart front']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/front.service.d && systemctl daemon-reload && systemctl restart front']

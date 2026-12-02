@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/table.schema.json",
+  "title": "A table",
+  "description": "Rows from any query.",
+  "x-reads": [
+    "traces",
+    "log-stats",
+    "app-series",
+    "app-logs",
+    "sources",
+    "label-values",
+    "log-values"
+  ],
+  "type": "object",
+  "properties": {
+    "columns": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "../dashboard.schema.json#/$defs/field"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    "opens": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "$ref": "../dashboard.schema.json#/$defs/name"
+      },
+      "description": "The ids of other panels of this dashboard that a click opens."
+    }
+  },
+  "additionalProperties": false
+}

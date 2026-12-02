@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/queries/host-metrics.schema.json",
+  "title": "A host's own charts",
+  "description": "A host's CPU, memory, pressure, disks, interfaces and mounts. The page gives the time range, V and K; a query never names them.",
+  "x-binding": {
+    "route": "/v1/metrics/host",
+    "fields": [
+      {
+        "from": "host",
+        "to": "producers",
+        "how": "once",
+        "type": "hex32"
+      }
+    ],
+    "page": [
+      "from",
+      "to",
+      "k"
+    ],
+    "step": "none",
+    "v": null
+  },
+  "properties": {
+    "host": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The host's producer ID: 32 hexadecimal digits, or a variable that holds one."
+    }
+  },
+  "required": [
+    "host"
+  ],
+  "examples": [
+    {
+      "id": "host",
+      "kind": "host-metrics",
+      "host": "0123456789abcdef0123456789abcdef"
+    }
+  ]
+}

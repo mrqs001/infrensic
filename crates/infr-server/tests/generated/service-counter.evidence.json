@@ -1,0 +1,39 @@
+{
+  "project": "everything",
+  "project_version": 0,
+  "k": 900,
+  "from_ns": 1800000000000000000,
+  "to_ns": 1800003600000000000,
+  "parts": [
+    {
+      "id": "self",
+      "is": "workload",
+      "state": "running",
+      "counters": [
+        {
+          "name": "http_server_requests_total",
+          "route_key": "http.route",
+          "status_key": "http.response.status_code",
+          "routes": [
+            "/",
+            "/cart",
+            "/checkout",
+            "/healthz"
+          ],
+          "health_routes": [
+            "/healthz"
+          ],
+          "increase": 5400.0
+        }
+      ],
+      "histograms": [],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    }
+  ],
+  "edges": [],
+  "complete": true,
+  "said": []
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/heatmap.schema.json",
+  "title": "A heatmap",
+  "description": "Counts by time and value, from fn=bucket_rate.",
+  "x-reads": [
+    "app-series"
+  ],
+  "type": "object",
+  "properties": {
+    "unit": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "The unit values are shown in."
+    }
+  },
+  "additionalProperties": false
+}

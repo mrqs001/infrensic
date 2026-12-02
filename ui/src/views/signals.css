@@ -1,0 +1,33 @@
+/* Logs, Traces and Platform by project: the part menu, the scope's notes, and the
+   traces' table at narrow widths. The rest is styles.css's. */
+
+.part-menu select {
+  max-width: 13rem;
+}
+
+/* The lines' head: the title, how many lines match, and the scope's note, read together; the page size at the right. */
+.logs .lines-head {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  column-gap: 1.2rem;
+  row-gap: 0.2rem;
+}
+
+.lines-count {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.scope-note {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.logs .lines-size {
+  margin-left: auto;
+}
+
+/* A table wider than a narrow view scrolls in its own box, which keeps the view's width. */
+.signals-scroll {
+  overflow-x: auto;
+}

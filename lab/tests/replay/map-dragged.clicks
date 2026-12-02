@@ -1,0 +1,9 @@
+# map-dragged's gesture, one step a line, in order, on map-dragged.view's address once settled:
+#   drag SELECTOR DX DY   press on the element's middle, move by DX, DY screen pixels in ten
+#                         steps, release; then wait until the map says nothing is being kept
+#                         ([data-testid=map-kept] empty) and one PUT of map-places has answered
+#   reload                read the page again, and settle
+# backend is dragged 240 px to the right of where it was laid, and must be drawn there after the
+# reload (its [data-node]'s box within 2 px of where the drag left it).
+drag .map-box.workload[data-label$="/backend"] 240 0
+reload

@@ -1,0 +1,74 @@
+#!/bin/bash
+set -eu
+[ -x /usr/bin/python3 ] || { echo "Install python3 from Ubuntu's packages, then rerun the install." >&2; exit 1; }
+exec /usr/bin/python3 -I - "$0" "$@" 3<&0 <<'VERIFY'
+"""Verify the extracted release, then install from the exact bytes that passed."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+
+def verify(bundle, stage=None):
+    raw = (bundle / "SHA256SUMS").read_bytes()
+    members = set()
+    for line in raw.decode("ascii").splitlines():
+        entry = re.fullmatch(r"([0-9a-f]{64})  \./([A-Za-z0-9._/@+-]+)", line)
+        if not entry:
+            sys.exit("Invalid release manifest entry.")
+        checksum, name = entry.groups()
+        if any(part in ("", ".", "..") for part in name.split("/")) or name in members or name == "SHA256SUMS":
+            sys.exit("Invalid or repeated release member.")
+        members.add(name)
+        path = bundle / name
+        if not stat.S_ISREG(path.lstat().st_mode):
+            sys.exit(f"Release member {name} must be a regular file.")
+        content = path.read_bytes()
+        if hashlib.sha256(content).hexdigest() != checksum:
+            sys.exit(f"Release member {name} failed its SHA-256 check.")
+        if stage:
+            dest = stage / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(content)
+            dest.chmod(0o755 if name.startswith("bin/") or name == "install" else 0o644)
+    for path in bundle.rglob("*"):
+        if path.is_symlink() or (not path.is_dir() and str(path.relative_to(bundle)) not in members | {"SHA256SUMS"}):
+            sys.exit(f"Unexpected release member {path.relative_to(bundle)}.")
+    if not {"BUILD", "install", "server.py", "owner.py", "ready.py", "agent.py", "doctor.py", "snapshot.py", "inventory.py", "lifecycle.py", "ancestors", "install.md", "images.lock",
+            "collector/mirror.yaml", "collector/check.py", "collector/systemd.conf", "collector/container.yaml", "collector/pod.yaml",
+            "units/infrensic.slice", "units/infrensic-agent.service", "units/infrensic-server.service",
+            "units/infrensic-clickhouse.service", "units/infrensic-postgres.service",
+            "bin/infr-agent", "bin/infr-server", "bin/infr", "ui/dist/index.html"} <= members:
+        sys.exit("The release manifest is incomplete.")
+    if stage:
+        (stage / "SHA256SUMS").write_bytes(raw)
+    print(f"Verified {len(members)} release members.", flush=True)
+
+
+def main():
+    bundle = Path(sys.argv.pop(1)).resolve().parent
+    if sys.argv[1:2] == ["verify"] and len(sys.argv) in (2, 3):
+        verify(Path(sys.argv[2]) if len(sys.argv) == 3 else bundle)
+        return
+    if sys.argv[1:2] not in (["server"], ["agent"], ["join"], ["backup"], ["upgrade"], ["restore"], ["uninstall"]):
+        sys.exit("Usage: sudo ./install server --project NAME | join --to FILE | agent --server https://HOST:7443 --join-file FILE | backup --to DIR | upgrade --backup-to DIR | restore DIR | uninstall [--purge]")
+    # Nothing from the caller's environment selects an engine, Python module, API or binary.
+    env = {"DOCKER_HOST": "unix:///run/docker.sock", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/root",
+           "SUDO_USER": os.environ.get("SUDO_USER", "root")}
+    with tempfile.TemporaryDirectory(prefix="infrensic-release-", dir="/tmp") as tmp:
+        verify(bundle, Path(tmp))
+        if os.geteuid() != 0:
+            sys.exit("Run the install with sudo.")
+        sys.exit(subprocess.call(["/usr/bin/python3", "-IB", Path(tmp) / "server.py", *sys.argv[1:]], env=env, stdin=3))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(f"Cannot verify or open the release: {error}")
+VERIFY

@@ -1,0 +1,31 @@
+<!-- The lab's ClickHouse keeps the logs the tests read and no others. Left at its defaults, the
+     server writes its own trace-level text log and its metric logs into system tables that grow
+     until the questions the gates ask have no memory left (646 MiB of system.text_log on
+     27 November 2026). system.query_log stays, as tests read the rows a question examined from it,
+     and is kept three days. -->
+<clickhouse>
+    <!-- The container is reserved for ClickHouse. Keep its startup share of memory.max
+         while reads fill the file cache. The worker corrects tracked allocations using
+         non-reclaimable cgroup usage and jemalloc's outstanding allocations. -->
+    <max_server_memory_usage_to_ram_ratio>0.9</max_server_memory_usage_to_ram_ratio>
+    <memory_worker_dynamic_hard_limit>0</memory_worker_dynamic_hard_limit>
+    <memory_worker_use_cgroup>1</memory_worker_use_cgroup>
+    <memory_worker_correct_memory_tracker>1</memory_worker_correct_memory_tracker>
+    <logger>
+        <level>warning</level>
+    </logger>
+    <text_log remove="1"/>
+    <trace_log remove="1"/>
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <query_views_log remove="1"/>
+    <part_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <query_metric_log remove="1"/>
+    <error_log remove="1"/>
+    <query_log>
+        <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+    </query_log>
+</clickhouse>

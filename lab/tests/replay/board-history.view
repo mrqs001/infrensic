@@ -1,0 +1,4 @@
+# board-history: the landing's history
+address $address
+settle settled
+click role=button[name="History"s]

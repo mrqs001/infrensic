@@ -1,0 +1,644 @@
+/* The map: a glass stage that fills the view, hosts and clusters as framed regions with their
+   names in a title bar, workloads as deep cards like the living drawing's parts. No state colour:
+   the map says what connects, not how it is doing. Blue is for edges and the selection. */
+
+/* ---- The view's box: the map takes every pixel below its options. ---- */
+
+main.view-map > .view-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+main.view-map .map {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+main.view-map .map-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.map-flow {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ---- The line above the stage: hosts, the scope, find, Arrange, what is kept. ---- */
+
+.map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.55rem 1.25rem 0.5rem;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.map-flow .map-tools .map-hosts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-hosts li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.map-hosts strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.map-hosts .swatch {
+  width: 0.95rem;
+  height: 0.7rem;
+  border: 1px solid var(--ink-3);
+  border-radius: 2px;
+  background: var(--panel);
+}
+
+.map-hosts li.unsurveyed .swatch {
+  border-color: var(--unseen);
+  background: repeating-linear-gradient(45deg, var(--panel) 0 3px, rgba(201, 133, 0, 0.6) 3px 4px);
+}
+
+.map-scope {
+  color: var(--ink-2);
+}
+
+.map-find {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.map-find input {
+  width: 13rem;
+  padding: 0.2rem 0.55rem;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.map-find input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.map-button,
+.map-view button {
+  height: 26px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  background: rgba(16, 21, 29, 0.78);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.map-button:hover,
+.map-view button:hover {
+  color: var(--ink);
+  border-color: var(--stage-rule);
+}
+
+.map-button:disabled,
+.map-view button:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.map-button:focus-visible,
+.map-view button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.map-kept {
+  position: absolute;
+  left: 10px;
+  bottom: 22px;
+  z-index: 6;
+  max-width: min(60ch, 60%);
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  background: rgba(10, 14, 21, 0.88);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  pointer-events: none;
+}
+
+.map-kept:empty {
+  display: none;
+}
+
+.map-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  margin: 0;
+  padding: 0 1.25rem 0.45rem;
+  font-size: 12.5px;
+}
+
+/* ---- The stage. ---- */
+
+.map-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 320px;
+  margin: 0 1.25rem 1rem;
+  overflow: hidden;
+  border: 1px solid var(--stage-rule);
+  border-radius: 14px;
+  background:
+    radial-gradient(60% 80% at 30% 30%, rgba(56, 116, 196, 0.12) 0%, rgba(56, 116, 196, 0) 70%),
+    radial-gradient(45% 60% at 80% 75%, rgba(120, 170, 255, 0.05) 0%, rgba(120, 170, 255, 0) 70%),
+    var(--ground);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    inset 0 0 60px rgba(120, 170, 255, 0.025);
+}
+
+.map-stage:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.map-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.map-said {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 2rem;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+/* The stage and React Flow's box clip, and are no scroll containers: a focus or a click that
+   scrolls an element into view would scroll them under React Flow, which would not know, and draw
+   (and leave out) its nodes where they no longer are. */
+.map-stage,
+.map-stage .react-flow {
+  overflow: clip !important;
+}
+
+.map-stage .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--edge);
+  background: transparent;
+  color: var(--ink);
+}
+
+.map-stage .react-flow__pane {
+  cursor: grab;
+}
+
+.map-stage .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+
+.map-stage .react-flow__node {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* Handles are where edges meet a node, never something to grab. */
+.map-stage .react-flow__handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Folding and Arrange move the nodes to their new places; a drag is never eased. */
+.map-flow.settling .react-flow__node {
+  transition: transform 300ms ease-out;
+}
+
+/* ---- Groups: a host's or a cluster's region, and its namespaces and kinds inside. ---- */
+
+/* A group's frame lets the ground through: dragging inside it pans, and only its title bar is grabbed. */
+.map-stage .react-flow__node.map-group-node {
+  pointer-events: none !important;
+}
+
+.map-group {
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(120, 170, 255, 0.16);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(18, 28, 44, 0.55) 0%, rgba(12, 18, 28, 0.35) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.map-group.leaf {
+  border-color: rgba(120, 170, 255, 0.1);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.map-group.unsurveyed {
+  border-color: rgba(201, 133, 0, 0.55);
+  background:
+    repeating-linear-gradient(45deg, rgba(201, 133, 0, 0) 0 7px, rgba(201, 133, 0, 0.09) 7px 8px),
+    rgba(12, 18, 28, 0.35);
+}
+
+.map-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px 0 6px;
+  pointer-events: all;
+  cursor: grab;
+}
+
+.map-group.top > .map-group-head {
+  height: 32px;
+  border-bottom: 1px solid rgba(120, 170, 255, 0.08);
+}
+
+.react-flow__node.dragging .map-group-head {
+  cursor: grabbing;
+}
+
+.map-group-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+
+.map-group.top .map-group-title {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.map-group.match .map-group-title {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.map-group-count {
+  font-size: 13px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-fold {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.map-fold svg path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-fold:hover {
+  border-color: var(--rule);
+}
+
+.map-fold:hover svg path {
+  stroke: var(--ink);
+}
+
+.map-fold:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ---- Nodes: a workload a deep card, a fold or a shared socket a dashed one. ---- */
+
+.map-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 7px 12px 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: linear-gradient(180deg, #112135 0%, var(--part) 55%, #0b1522 100%);
+  border: 1px solid rgba(120, 170, 255, 0.22);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 8px 18px -12px rgba(0, 0, 0, 0.9);
+  pointer-events: all;
+}
+
+button.map-box {
+  cursor: pointer;
+}
+
+.map-box-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.map-box-kind {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+
+.map-box-holds {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.33;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-box-holds .more {
+  color: var(--ink-3);
+}
+
+.map-box.fold,
+.map-box.party {
+  background: rgba(14, 22, 34, 0.92);
+  border-style: dashed;
+  border-color: rgba(139, 151, 166, 0.5);
+  box-shadow: none;
+}
+
+/* A workload outside the project: drawn, and plainly not its. */
+.map-box.outside {
+  background: rgba(14, 20, 30, 0.9);
+  border-style: dashed;
+  border-color: rgba(139, 151, 166, 0.55);
+  box-shadow: none;
+}
+
+.map-box.outside .map-box-name {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+/* With no connection in the lookback: quieter, never hidden. */
+.map-box.idle {
+  background: rgba(16, 24, 36, 0.85);
+  border-color: rgba(120, 170, 255, 0.1);
+  box-shadow: none;
+}
+
+.map-box.idle .map-box-name {
+  color: var(--ink-2);
+}
+
+/* A folded group: a stack of cards, its count on it. */
+.map-box.folded {
+  border-color: rgba(120, 170, 255, 0.3);
+  box-shadow:
+    3px 3px 0 -1px #0d1826,
+    3px 3px 0 0 rgba(120, 170, 255, 0.18),
+    6px 6px 0 -1px #0b1420,
+    6px 6px 0 0 rgba(120, 170, 255, 0.1),
+    0 10px 22px -12px rgba(0, 0, 0, 0.9);
+}
+
+.map-box.folded.idle {
+  border-color: rgba(120, 170, 255, 0.16);
+}
+
+.map-box.unsurveyed {
+  border-color: var(--unseen);
+}
+
+.map-box:hover {
+  border-color: rgba(160, 200, 255, 0.55);
+}
+
+.map-box:focus {
+  outline: none;
+}
+
+.map-box:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.map-box.match {
+  border: 2px solid var(--ink);
+}
+
+.map-box.selected {
+  border: 2px solid var(--s1);
+  box-shadow:
+    0 0 18px 0 rgba(57, 135, 229, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.map-box.dim {
+  opacity: 0.24;
+}
+
+.map-box.arriving {
+  animation: map-arrive 600ms ease-out;
+}
+
+@keyframes map-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- Edges: blue, as wide as their connections; a node agent's dashed, a possible one dotted. ---- */
+
+.map-edge .map-edge-line {
+  fill: none;
+  stroke: var(--edge);
+  stroke-opacity: 0.55;
+}
+
+.map-edge.agent .map-edge-line {
+  stroke: var(--ink-3);
+  stroke-dasharray: 5 4;
+}
+
+.map-edge.possible .map-edge-line {
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+}
+
+.map-edge.unknown-direction .map-edge-line {
+  stroke-opacity: 0.55;
+}
+
+/* At density an edge at rest is a faint thread under the cards: groups and their gaps stay legible. */
+.map-edge.faint .map-edge-line {
+  stroke: #5b86b8;
+  stroke-opacity: 0.2;
+}
+
+.map-edge.faint.agent .map-edge-line {
+  stroke: var(--ink-3);
+  stroke-opacity: 0.18;
+}
+
+/* The edges of the node hovered, focused or selected: bright, at full width, over the rest. */
+.map-edge.hot .map-edge-line {
+  stroke: #7fb2ee;
+  stroke-opacity: 1;
+}
+
+.map-edge.hot.agent .map-edge-line {
+  stroke: var(--ink-2);
+}
+
+.map-edge.dim {
+  opacity: 0.16;
+}
+
+/* Between two folded groups: the connections the edge adds up. */
+.map-edge-count {
+  font-size: 13px;
+  fill: var(--ink-2);
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A hot node's other ends: kept bright, their borders lit. */
+.map-box.end {
+  border-color: rgba(127, 178, 238, 0.75);
+}
+
+.map-arrowhead {
+  fill: var(--edge);
+}
+
+.map-arrowhead.agent {
+  fill: var(--ink-3);
+}
+
+/* ---- The view's buttons, the minimap and React Flow's credit. ---- */
+
+.map-view.react-flow__panel {
+  display: flex;
+  gap: 4px;
+  margin: 8px;
+}
+
+.map-view button {
+  min-width: 28px;
+  padding: 0 8px;
+}
+
+/* The minimap is an instrument on the stage's corner: an opaque panel with a border, as the board's
+   controls are, never cards seen through glass. */
+.map-stage .react-flow__minimap.map-minimap {
+  margin: 10px;
+  padding: 4px;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 10px 24px -12px rgba(0, 0, 0, 0.9);
+}
+
+.map-stage .react-flow__minimap svg {
+  display: block;
+  border-radius: 5px;
+}
+
+/* The attribution xyflow asks a project that does not subscribe to keep: kept, small and quiet. */
+.map-stage .react-flow__attribution {
+  padding: 1px 10px;
+  font-size: 9px;
+  line-height: 1.3;
+  background: transparent;
+  opacity: 0.7;
+}
+
+.map-stage .react-flow__attribution a {
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+@media (max-width: 760px) {
+  .map-find {
+    margin-left: 0;
+  }
+
+  .map-find input {
+    width: 10rem;
+  }
+
+  .map-stage {
+    height: calc(100svh - 96px);
+    margin: 0 0.6rem 0.6rem;
+  }
+}

@@ -1,0 +1,3 @@
+# service-unit: a systemd unit of Everything else, k3s on the lab's first host: its CPU, memory and sources
+address ?view=services&unclaimed=yes&$held&sel=host%3A$k3s1%2CUnit%2C-%2Ck3s.service
+settle settled

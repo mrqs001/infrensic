@@ -1,0 +1,97 @@
+{
+  "schema": "infrensic.dashboard/1",
+  "title": "Lines",
+  "project": "orchard",
+  "time": {
+    "default": "1h"
+  },
+  "variables": [
+    {
+      "name": "trace",
+      "title": "Trace",
+      "query": {
+        "kind": "log-values",
+        "field": "trace_id",
+        "part": "backend"
+      }
+    }
+  ],
+  "panels": [
+    {
+      "id": "backend-lines",
+      "type": "logs",
+      "title": "The backend's requests, newest first",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 15,
+        "h": 19
+      },
+      "options": {
+        "fields": [
+          "attr.route",
+          "attr.status_code",
+          "attr.duration_ms"
+        ],
+        "opens": [
+          "request"
+        ]
+      },
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-logs",
+          "where": [
+            "service=orchard-api",
+            "attr.event_name=http_request_completed"
+          ],
+          "limit": 500
+        }
+      ]
+    },
+    {
+      "id": "request",
+      "type": "trace",
+      "title": "The line's request",
+      "grid": {
+        "x": 15,
+        "y": 0,
+        "w": 9,
+        "h": 7
+      },
+      "queries": [
+        {
+          "id": "a",
+          "kind": "trace",
+          "trace_id": "$trace"
+        }
+      ]
+    },
+    {
+      "id": "frontend-lines",
+      "type": "logs",
+      "title": "The frontend",
+      "grid": {
+        "x": 15,
+        "y": 7,
+        "w": 9,
+        "h": 12
+      },
+      "options": {
+        "fields": [
+          "attr.request_time"
+        ]
+      },
+      "queries": [
+        {
+          "id": "a",
+          "kind": "app-logs",
+          "where": [
+            "service=orchard-frontend"
+          ],
+          "limit": 200
+        }
+      ]
+    }
+  ]
+}

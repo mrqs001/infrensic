@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/queries/workload-metrics.schema.json",
+  "title": "A workload's CPU and memory",
+  "description": "What a workload's members at V used, by contributor and host. The page gives the time range, V and K; a query never names them.",
+  "x-binding": {
+    "route": "/v1/metrics",
+    "fields": [
+      {
+        "from": "workload",
+        "to": "workload",
+        "how": "workload-split",
+        "type": "workload"
+      }
+    ],
+    "page": [
+      "from",
+      "to",
+      "k",
+      "project",
+      "project_version"
+    ],
+    "step": "none",
+    "v": "members_at"
+  },
+  "properties": {
+    "workload": {
+      "$ref": "../dashboard.schema.json#/$defs/workload",
+      "description": "The workload, as the map names it."
+    }
+  },
+  "required": [
+    "workload"
+  ],
+  "examples": [
+    {
+      "id": "backend",
+      "kind": "workload-metrics",
+      "workload": {
+        "authority": "cluster:lab",
+        "kind": "K8s",
+        "namespace": "shop",
+        "name": "backend"
+      }
+    }
+  ]
+}

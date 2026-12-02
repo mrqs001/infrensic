@@ -1,0 +1,11 @@
+[Unit]
+Description=Shop back: answers, and writes an access log to its own small disk
+After=network-online.target srv-back.mount
+
+[Service]
+ExecStart=/usr/local/bin/infr-lab traffic serve --name back --instance back-1 --listen 10.77.0.33:7003 --access-log /srv/back/access.log
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

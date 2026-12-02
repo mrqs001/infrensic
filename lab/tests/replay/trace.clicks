@@ -1,0 +1,5 @@
+# The trace variable's menu, then its first value: one of the backend's traces in the kept hour.
+# Its trace is one span (the backend's server span), so the panel draws one bar and says so.
+[data-testid=variable-trace]
+.variable-menu .menu-option
+opens [data-panel=request] .trace-head

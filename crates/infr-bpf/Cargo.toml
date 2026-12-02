@@ -1,0 +1,14 @@
+[package]
+name = "infr-bpf"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The BPF sources carry their own SPDX licence headers.
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+libbpf-rs.workspace = true
+
+[build-dependencies]
+libbpf-cargo.workspace = true

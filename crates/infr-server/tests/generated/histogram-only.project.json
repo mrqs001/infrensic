@@ -1,0 +1,18 @@
+{
+  "schema": "infrensic.project/1",
+  "name": "histogram-only",
+  "title": "Histogram only",
+  "parts": [
+    {
+      "id": "api",
+      "source": {
+        "service.name": "shop-api"
+      }
+    },
+    {
+      "id": "db",
+      "title": "Database"
+    }
+  ],
+  "landing": "overview"
+}

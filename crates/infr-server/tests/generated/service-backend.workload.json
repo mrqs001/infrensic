@@ -1,0 +1,6 @@
+{
+  "authority": "cluster:lab",
+  "kind": "K8s",
+  "namespace": "orchard",
+  "name": "backend"
+}

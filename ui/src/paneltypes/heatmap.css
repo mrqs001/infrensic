@@ -1,0 +1,128 @@
+/* ---- heatmap: a histogram's buckets over the range; under it, V's column in words. ---- */
+
+/* The chart takes the body less the line under it and the readout. */
+.heatmap .heat-plot {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+}
+
+/* V's time at the left, what the answer could not give beside it, the colour scale at the right:
+   one line, which wraps only when its words need more. */
+.heat-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.heat-at {
+  flex: none;
+  margin: 0;
+  color: var(--ink);
+}
+
+.heatmap .heat-foot .notes {
+  flex: 1 1 0;
+  min-width: 12ch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+}
+
+.heat-scale {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 0;
+  margin-bottom: 0;
+  color: var(--ink-2);
+}
+
+.heat-ramp {
+  width: 72px;
+  height: 7px;
+  border-radius: 2px;
+}
+
+.heat-what {
+  color: var(--ink-3);
+}
+
+/* Each bucket of V's column, lowest first, spread over the panel's width. At most two lines;
+   past them it scrolls, and the chart keeps the panel's height. */
+.heat-readout {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22ch), 1fr));
+  gap: 0 14px;
+  max-height: calc(2 * 1.45em + 3px);
+  overflow-y: auto;
+  /* A readout longer than its two lines shows that it scrolls. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-3) transparent;
+  margin: 3px 0 0;
+  padding: 3px 0 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.heat-readout li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.heat-readout .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+
+.heat-readout .value {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* A cell's colour beside its words; a cell with no value is an empty square. */
+.heat-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.heat-swatch.none {
+  border: 1px solid var(--ink-3);
+}
+
+/* Nothing drawn: the words, in the middle of the body. */
+.heat-said {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  text-align: center;
+}

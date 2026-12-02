@@ -1,0 +1,15 @@
+# What no project claims on the kept hour, at the held V and K, made from orchard's
+# and lab-stack's versions (each answer's projects=2). Then, to compare, each project's own and
+# everything's: no source or workload of a project is among what no project claims.
+/v1/graph?at=$v&k=$k&unclaimed=yes
+/v1/app/sources?from=$from&to=$to&k=$k&unclaimed=yes&limit=500
+/v1/app/logs/stats?from=$from&to=$to&k=$k&unclaimed=yes&by=service
+/v1/app/logs?from=$from&to=$to&k=$k&unclaimed=yes&limit=100
+/v1/app/traces?from=$from&to=$to&k=$k&unclaimed=yes
+/v1/graph?at=$v&k=$k&project=orchard
+/v1/graph?at=$v&k=$k&project=lab-stack
+/v1/graph?at=$v&k=$k
+/v1/app/sources?from=$from&to=$to&k=$k&project=orchard
+/v1/app/sources?from=$from&to=$to&k=$k&project=lab-stack
+/v1/app/sources?from=$from&to=$to&k=$k
+/v1/app/logs/stats?from=$from&to=$to&k=$k&by=service

@@ -1,0 +1,822 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/dashboard.schema.json",
+  "title": "An Infrensic dashboard",
+  "description": "A dashboard of one project: its panels on a grid of 24 columns, each with its type's options and its queries. The time range, V and K come from the page, never from a query; the project comes from the dashboard.",
+  "x-version": "infrensic.dashboard/1",
+  "x-readers": "1",
+  "type": "object",
+  "required": [
+    "schema",
+    "title",
+    "project",
+    "panels"
+  ],
+  "properties": {
+    "schema": {
+      "const": "infrensic.dashboard/1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "project": {
+      "$ref": "#/$defs/name"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,3}(m|h|d)$",
+          "description": "The range the page opens with, such as 1h."
+        }
+      }
+    },
+    "variables": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/variable"
+      }
+    },
+    "panels": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/panel"
+      }
+    }
+  },
+  "unevaluatedProperties": false,
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "variable-ref": {
+      "type": "string",
+      "pattern": "^\\$[a-z_][a-z0-9_]{0,31}$"
+    },
+    "number": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string",
+          "pattern": "^\\$[a-z_][a-z0-9_]{0,31}$"
+        }
+      ],
+      "description": "A number, or a variable that holds one."
+    },
+    "integer": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string",
+          "pattern": "^\\$[a-z_][a-z0-9_]{0,31}$"
+        }
+      ],
+      "description": "A whole number, or a variable that holds one."
+    },
+    "field": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "conditions": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "workload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authority",
+        "kind",
+        "namespace",
+        "name"
+      ],
+      "properties": {
+        "authority": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "kind": {
+          "enum": [
+            "K8s",
+            "Compose",
+            "Container",
+            "Unit",
+            "Process",
+            "Unidentified"
+          ]
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "figure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ],
+      "description": "One value at V: of one query, or the ratio of two.",
+      "properties": {
+        "value": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "query"
+              ],
+              "properties": {
+                "query": {
+                  "$ref": "#/$defs/name"
+                },
+                "reduce": {
+                  "enum": [
+                    "sum",
+                    "one"
+                  ]
+                },
+                "field": {
+                  "$ref": "#/$defs/field"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ratio"
+              ],
+              "properties": {
+                "ratio": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,62}(\\.[a-z0-9_]{1,64})?$"
+                  },
+                  "description": "The numerator and the denominator: each a query's id, or ID.FIELD for one series of a workload or host answer."
+                }
+              }
+            }
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "slow_above": {
+          "type": "number"
+        },
+        "failing_above": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "tone": {
+          "enum": [
+            "traffic"
+          ],
+          "description": "traffic: requests and people, which the page draws in violet. Only on a figure with no threshold: with slow_above or failing_above the colour is the state's."
+        },
+        "per_second": {
+          "type": "boolean",
+          "description": "A count of log lines divided by the seconds it was counted over: the range, or the step when the panel draws over time. Only on a count of a log-stats query."
+        }
+      }
+    },
+    "grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        }
+      }
+    },
+    "variable": {
+      "type": "object",
+      "required": [
+        "name",
+        "query"
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]{0,31}$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "query": {
+          "$ref": "#/$defs/variable-query"
+        },
+        "default": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "any": {
+          "type": "boolean",
+          "description": "The reader may choose any value. Each condition of a where or an or that names the variable is then left out of the question, so the variable is used nowhere else."
+        }
+      }
+    },
+    "variable-query": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "unevaluatedProperties": false,
+      "description": "A variable's values: a label-values or log-values query, without an id.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "label-values",
+            "log-values"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "label-values"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/label-values.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "log-values"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/log-values.schema.json"
+          }
+        }
+      ]
+    },
+    "query": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "unevaluatedProperties": false,
+      "description": "A panel's query: its id, its kind, and that kind's parameters.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/name"
+        },
+        "kind": {
+          "enum": [
+            "app-series",
+            "app-logs",
+            "log-stats",
+            "log-values",
+            "label-values",
+            "traces",
+            "trace",
+            "workload-metrics",
+            "host-metrics",
+            "map",
+            "sources"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "app-series"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/app-series.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "app-logs"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/app-logs.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "log-stats"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/log-stats.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "log-values"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/log-values.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "label-values"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/label-values.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "traces"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/traces.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "trace"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/trace.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "workload-metrics"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/workload-metrics.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "host-metrics"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/host-metrics.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "map"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/map.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sources"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "queries/sources.schema.json"
+          }
+        }
+      ]
+    },
+    "panel": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "grid"
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/name"
+        },
+        "type": {
+          "enum": [
+            "living-drawing",
+            "stat",
+            "timeseries",
+            "bars",
+            "ring",
+            "health",
+            "table",
+            "logs",
+            "trace",
+            "geo",
+            "heatmap",
+            "html"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "grid": {
+          "$ref": "#/$defs/grid"
+        },
+        "drawer": {
+          "type": "boolean",
+          "description": "true: the panel is in the board's drawer, never on its grid. It opens beside the board when a part, a table's row or a logs panel's line names it in its opens; its grid gives its size there, w and h, and its x and y are not read. false, or no drawer, is a panel on the grid."
+        },
+        "options": {
+          "type": "object"
+        },
+        "queries": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/query"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "living-drawing"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "options": {
+                "$ref": "panels/living-drawing.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "stat"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "options": {
+                "$ref": "panels/stat.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "timeseries"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "$ref": "panels/timeseries.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "bars"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "$ref": "panels/bars.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ring"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "options": {
+                "$ref": "panels/ring.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "health"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "options": {
+                "$ref": "panels/health.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "table"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "$ref": "panels/table.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "logs"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "$ref": "panels/logs.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "trace"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "$ref": "panels/trace.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "geo"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "$ref": "panels/geo.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "heatmap"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "$ref": "panels/heatmap.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "html"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "options": {
+                "$ref": "panels/html.schema.json"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

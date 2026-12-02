@@ -1,0 +1,9 @@
+[Unit]
+Description=Fingerprints of unit files, binaries and packages, for change detection
+
+[Service]
+ExecStart=/usr/local/bin/infr-watch-changes.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

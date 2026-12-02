@@ -1,0 +1,1849 @@
+/* A board: a project's dashboard, on theme.css's tokens. The bar sits on the ground; the panels
+   sit above it. Labels are in sentence case, in the ink colours; a state's colour is on its
+   figure, its icon and its mark, and nowhere else. */
+
+.board-page {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+/* ---- The bar: the project, the dashboard and its version; then the range, V and K. ---- */
+
+/* Two lines whose height nothing changes: the names, the tools and the time on the first, the
+   title giving way when the line is short; the draft and what was said of it on the second. A
+   draft begun, a check landed, Save offered or a save said fills the second line, and never moves
+   the board under it. Narrow, each part has a line of its own. */
+.board-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "names tools time" "live live live";
+  align-items: center;
+  gap: 0.45rem 1.25rem;
+  padding: 0.7rem 1rem 0.35rem;
+}
+
+.board-names {
+  grid-area: names;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.board-names .switcher {
+  flex: 0 1 auto;
+}
+
+/* The project's name is never cut; the dashboard's title gives way. */
+.board-names > .switcher:first-child,
+.board-when {
+  flex: none;
+}
+
+.board-names .switcher-button {
+  max-width: min(28rem, 100%);
+}
+
+.board-time {
+  grid-area: time;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 0.9rem;
+}
+
+@media (max-width: 760px) {
+  .board-bar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "names" "tools" "time" "live";
+  }
+
+  .board-names {
+    flex-wrap: wrap;
+  }
+
+  .board-time {
+    justify-content: flex-start;
+  }
+}
+
+.board-time .range {
+  margin-left: 0;
+}
+
+/* One muted line after the title: the version, then the time it is of. */
+.board-when {
+  margin-left: 0.35rem;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.board-version,
+.board-basis {
+  color: var(--ink-3);
+}
+
+/* V and K: each letter says what it is on hover, without an underline in the way. */
+.shown-v abbr,
+.shown-k abbr {
+  text-decoration: none;
+  cursor: help;
+}
+
+.shown-v {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.board-said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.25rem;
+  padding: 0 1rem 0.5rem;
+  min-height: 1.6rem;
+  font-size: 12px;
+}
+
+.board-said p {
+  margin: 0;
+}
+
+.board-note {
+  color: var(--ink-2);
+}
+
+/* ---- A switcher: a name that discloses a menu of links. ---- */
+
+.switcher {
+  position: relative;
+  min-width: 0;
+}
+
+.switcher-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 28rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.switcher-button[data-testid="project"] {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.switcher-button:hover,
+.switcher-button[aria-expanded="true"] {
+  border-color: var(--rule);
+  background: var(--raised);
+}
+
+.switcher-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher .caret {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.3rem);
+  left: 0;
+  width: max-content;
+  min-width: 15rem;
+  max-width: min(26rem, 90vw);
+  max-height: min(32rem, 70vh);
+  overflow: auto;
+  padding: 0.35rem;
+  background: var(--raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--panel-radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 18px 40px -12px rgba(0, 0, 0, 0.8);
+}
+
+.menu ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.menu a {
+  display: block;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu a:hover {
+  background: var(--rule);
+}
+
+.menu a[aria-current="page"] {
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--ink-3);
+}
+
+.menu-explore {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--rule);
+}
+
+.menu-head,
+.menu-note {
+  margin: 0;
+  padding: 0.25rem 0.6rem;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.menu-note.problem {
+  margin: 0.25rem 0;
+  color: var(--ink);
+}
+
+.menu-more {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-more:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+/* ---- The board's own area. ---- */
+
+.board {
+  min-width: 0;
+  padding-bottom: 2rem;
+}
+
+.board:focus {
+  outline: none;
+}
+
+.board > .problem {
+  margin: 2rem auto;
+}
+
+.board-opened {
+  padding: 1rem;
+}
+
+.board-message,
+.board-unchecked {
+  max-width: 70ch;
+  margin: 1rem;
+  color: var(--ink-2);
+}
+
+.board-unchecked {
+  padding: 0.45rem 0.75rem;
+  border-left: 3px solid var(--state-slow);
+  color: var(--ink);
+}
+
+.board-problems {
+  margin: 0.5rem 1rem;
+  padding: 0.45rem 0.75rem 0.45rem 1.75rem;
+  border-left: 3px solid var(--state-failing);
+  color: var(--ink);
+}
+
+.board-offer {
+  margin: 0 auto;
+  max-width: 60ch;
+  padding: 0 1rem;
+}
+
+.board-offer button {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--ink);
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+}
+
+/* ---- The grid. ---- */
+
+.board-area {
+  min-width: 0;
+}
+
+.board-grid {
+  position: relative;
+}
+
+.board-grid .react-grid-item {
+  box-sizing: border-box;
+}
+
+.board-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.board-cell {
+  min-width: 0;
+}
+
+/* ---- A panel: it sits above the ground, its title quiet, its figure loud. ---- */
+
+.panel-frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* Tight and the same in every panel type: what the panel shows takes the rest. */
+  padding: 10px 12px;
+  background: var(--panel-face);
+  border: 1px solid var(--rule);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
+  overflow: hidden;
+}
+
+.panel-head h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.held-line {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.panel-problems {
+  margin: 4px 0 0;
+  padding-left: 1rem;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  /* One fade when a panel first draws. Reduced motion stops it (theme.css). */
+  animation: panel-arrives 240ms ease-out;
+}
+
+/* An earlier snapshot, kept until the page's is read: whole, and dimmed. */
+.panel-frame.held .panel-body {
+  opacity: 0.5;
+}
+
+.panel-said {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.undrawn .panel-said {
+  color: var(--ink-3);
+}
+
+@keyframes panel-arrives {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- A figure's tone: its state's colour only by a threshold, violet only by its document. ---- */
+
+.tone-ink {
+  color: var(--ink);
+}
+
+.tone-traffic {
+  color: var(--traffic);
+}
+
+.tone-fine {
+  color: var(--state-fine);
+}
+
+.tone-slow {
+  color: var(--state-slow);
+}
+
+.tone-failing {
+  color: var(--state-failing);
+}
+
+.tone-unknown {
+  color: var(--ink-3);
+}
+
+/* ---- stat ---- */
+
+.stat {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stat .figure {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: proportional-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat .figure.no-value {
+  margin-top: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* One glow when a refresh changes a figure's value. */
+.stat .figure.figure-glows {
+  animation: figure-changes 700ms ease-out;
+}
+
+@keyframes figure-changes {
+  from {
+    text-shadow: 0 0 14px currentColor;
+  }
+}
+
+.figure-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.state-icon {
+  flex: none;
+}
+
+.stat .also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat .also li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stat .also li.no-value {
+  color: var(--ink-2);
+}
+
+.stat-area {
+  flex: 1 1 auto;
+  min-height: 28px;
+  margin-top: 4px;
+}
+
+/* A figure alone: as large as its panel lets it be (stat.tsx sizes it), in the middle of its height. */
+.stat.lone {
+  justify-content: center;
+}
+
+.stat.lone .figure {
+  line-height: 1.05;
+}
+
+.area-why,
+.stat .notes {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.stat .notes {
+  padding-left: 1rem;
+}
+
+/* ---- The variables: a menu each, above the panels. ---- */
+
+.board-variables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  padding: 0 1rem;
+}
+
+.board-variables .switcher-button {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+  border-color: var(--rule);
+}
+
+.variable-value {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.variable-menu ul {
+  margin: 0.2rem 0;
+}
+
+.menu-option {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-option:hover {
+  background: var(--rule);
+}
+
+.menu-option[aria-pressed="true"] {
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--ink-3);
+}
+
+.option-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option-count {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- ring: a half circle filled to the share, the share in its centre. ---- */
+
+.ring {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ring-dial {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 40px;
+}
+
+.ring-chart {
+  position: absolute;
+  inset: 0;
+}
+
+/* The share sits on the ring's centre line, inside the arc. Its place and size are the arc's. */
+.ring .ring-share {
+  position: absolute;
+  margin: 0;
+  transform: translate(-50%, -100%);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: proportional-nums;
+  white-space: nowrap;
+}
+
+/* The arc's ends, small and muted, centred under each end. */
+.ring-end {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ring .figure.no-value {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ring .figure-state {
+  justify-content: center;
+}
+
+.ring-of {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- health: a tile a part, its state on its border and its glow, never on its words. ---- */
+
+.health {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.health-summary {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.health-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.health-tiles {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  /* The tiles grow with the room, to their largest; past it the rest of the panel stays empty. */
+  grid-auto-rows: minmax(24px, 44px);
+  align-content: start;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 2px;
+  list-style: none;
+}
+
+.health-tile {
+  --tile: var(--state-unknown);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--tile) 50%, transparent);
+  border-radius: 7px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tile) 15%, var(--part)), color-mix(in srgb, var(--tile) 5%, var(--part)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 0 14px -6px color-mix(in srgb, var(--tile) 55%, transparent);
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: default;
+}
+
+.health-tile[data-state="fine"] {
+  --tile: var(--state-fine);
+}
+
+.health-tile[data-state="slow"] {
+  --tile: var(--state-slow);
+}
+
+.health-tile[data-state="failing"] {
+  --tile: var(--state-failing);
+}
+
+/* Unknown is not a colour: its tile is hatched. */
+.health-tile[data-state="unknown"] {
+  background: repeating-linear-gradient(135deg, rgba(109, 122, 139, 0.16) 0 3px, transparent 3px 7px), var(--part);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.health-tile:hover {
+  border-color: var(--tile);
+}
+
+.tile-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.tile-word {
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* What a tile is made of, while it is focused or hovered: over the foot of the panel. */
+.health {
+  position: relative;
+}
+
+.tile-readout {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  bottom: -4px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: 0 -8px 20px -10px rgba(0, 0, 0, 0.8);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.tile-readout .state-icon {
+  margin-top: 2px;
+}
+
+.tile-readout span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* ---- timeseries: lines over the range, a legend with each value at V, the rest beside. ---- */
+
+.chart,
+.panel-body figure.chart {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  /* The legend's place follows the panel's width: beside the plot, or under it in a narrow one. */
+  container-type: inline-size;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.legend .name,
+.rest .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.legend .name {
+  max-width: 24ch;
+}
+
+.legend .value,
+.rest .value {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* A name cut short is said whole while its entry has focus. */
+.legend li:focus .name,
+.rest li:focus .name {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.legend .more,
+.legend .total {
+  color: var(--ink-3);
+}
+
+.legend .total {
+  color: var(--ink-2);
+}
+
+.swatch {
+  flex: none;
+}
+
+.chart-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+}
+
+/* Under the legend, the plot keeps a little apart from it. */
+.chart > * + .chart-body {
+  margin-top: 4px;
+}
+
+.chart-body[hidden] {
+  display: none;
+}
+
+.chart-plot {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 60px;
+  border-radius: 6px;
+}
+
+.chart-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.crosshair {
+  position: absolute;
+  width: 1px;
+  background: var(--ink-2);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Beside the chart: the legend as a column, values aligned, then the lines not drawn. */
+/* The plot keeps at least 60% of the width: the legend takes 40% less the gap, 280 px at most. */
+.chart-side {
+  flex: 0 0 auto;
+  width: min(calc(40% - 6px), 280px);
+  min-width: 0;
+  overflow: auto;
+  padding-left: 8px;
+  border-left: 1px solid var(--rule);
+}
+
+.chart-side .legend {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+  margin: 0;
+}
+
+.chart-side .legend li {
+  display: flex;
+  max-width: none;
+}
+
+/* A name beside the chart wraps, to two lines; one longer still is cut there, and whole on focus.
+   What tells a line apart is at its start, so a cut name still says which line it is. */
+.chart-side .legend .name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chart-side .legend li:focus .name {
+  -webkit-line-clamp: unset;
+}
+
+.chart-side .legend li {
+  align-items: baseline;
+}
+
+.chart-side .legend .swatch {
+  align-self: center;
+}
+
+/* A panel narrower than about 420 px: the legend goes under the plot, one line a row. */
+@container (max-width: 390px) {
+  .chart-body {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .chart-side {
+    width: auto;
+    flex: 0 0 auto;
+    padding: 4px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+
+  /* Under the plot the entries run in rows, each whole: its swatch, its name and its value. */
+  .chart-side .legend {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 1px 14px;
+  }
+
+  .chart-side .legend li {
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .chart-side .legend .value {
+    margin-left: 0;
+  }
+
+  /* The lines not drawn, too, in rows; past the room the panel has, they scroll. */
+  .chart-side .rest {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+
+  .chart-side {
+    max-height: 50%;
+  }
+}
+
+.chart-side .legend .more {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--rule);
+}
+
+.rest {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.rest li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rest .beyond {
+  color: var(--ink-3);
+}
+
+.chart-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 1px;
+}
+
+.readout {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 1.35em;
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chart-table {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.chart-table:hover,
+.chart-table[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--rule);
+}
+
+.chart .notes,
+.bars .notes {
+  margin: 2px 0 0;
+  padding-left: 1rem;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.chart-none,
+.bars-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.chart-table-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.pager button {
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pager button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  margin-top: 4px;
+}
+
+.table-scroll table {
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-scroll th,
+.table-scroll td {
+  padding: 1px 8px;
+  border-bottom: 1px solid var(--grid);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  color: var(--ink-3);
+  font-weight: 500;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table-scroll tbody th {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+/* ---- bars: ranked, thin, rounded at their data end, square at the baseline. ---- */
+
+.bars {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bar-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar {
+  --bar: var(--ink);
+  display: grid;
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  /* The rows share the panel's height, each 22 to 32 px; a list past its room scrolls. */
+  flex: 1 1 0;
+  min-height: 22px;
+  max-height: 32px;
+  font-size: 12px;
+  border-radius: 4px;
+}
+
+.bar[data-tone="traffic"] {
+  --bar: var(--traffic);
+}
+
+.bar[data-tone="fine"] {
+  --bar: var(--state-fine);
+}
+
+.bar[data-tone="slow"] {
+  --bar: var(--state-slow);
+}
+
+.bar[data-tone="failing"] {
+  --bar: var(--state-failing);
+}
+
+.bar-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.bar:focus .bar-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.bar-track {
+  /* The bar thickens with its row, from 8 px to 12. */
+  height: clamp(8px, 38%, 12px);
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(90deg, var(--grid), transparent);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background-color: var(--bar);
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--bar) 55%, transparent);
+}
+
+.bar-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bar-word {
+  color: var(--ink-2);
+}
+
+.bars-more {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---- geo: where people are, in people's violet, the most beside the map. ---- */
+
+.geo {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  container-type: size;
+}
+
+/* The list of the busiest places at the left, the map in the room that is left. */
+.geo-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+}
+
+.geo-map {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 90px;
+}
+
+/* Each place: its whole name, a violet bar of its count against the most, and its count. */
+.places {
+  flex: 0 1 auto;
+  display: grid;
+  grid-template-columns: max-content minmax(48px, 1fr) max-content;
+  /* The places share the list's height, each row to 32 px at most, its bar thickening with it. */
+  grid-auto-rows: minmax(auto, 32px);
+  align-content: start;
+  gap: 0 10px;
+  width: min(42%, 260px);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.places li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 22px;
+  border-radius: 4px;
+}
+
+.place-name {
+  min-width: 0;
+  max-width: 16ch;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+
+.place-bar {
+  height: clamp(8px, 38%, 12px);
+  border-radius: 0 4px 4px 0;
+  background: var(--grid);
+}
+
+.place-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--traffic);
+  box-shadow: 0 0 10px -2px rgba(167, 139, 250, 0.55);
+}
+
+.places li:focus-visible .place-name {
+  color: var(--ink);
+}
+
+.place-count {
+  justify-self: end;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* A narrow panel: the map over the list, the list the panel's width. */
+@container (max-width: 380px) {
+  .geo-body {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .geo-map {
+    order: -1;
+    min-height: 48px;
+  }
+
+  .places {
+    flex: none;
+    width: 100%;
+    align-self: stretch;
+  }
+}
+
+/* Narrow and short: no room for a map that could be read over the list; the list is the panel. */
+@container (max-width: 380px) and (max-height: 200px) {
+  .geo-map {
+    display: none;
+  }
+}
+
+/* Lines from places not known: one muted line under the map. */
+.geo-unknown {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.geo .notes {
+  margin: 2px 0 0;
+  padding-left: 1rem;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.geo-said {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.geo-said a,
+.page-foot a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 2px;
+}
+
+/* ---- The page's footer: the credit the server's place database asks for. ---- */
+
+.page-foot {
+  grid-column: 1 / -1;
+  padding: 0.35rem 1rem 0.6rem;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* ---- Editing: the bar's tools, and what is said of a draft. A tool is a quiet chip; Save is the
+   one raised control. Edit mode's own colour is the stage's blue, never a state's. ---- */
+
+.board-tools {
+  grid-area: tools;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.board-tools button,
+.board-live-row > button,
+.board-live-actions button,
+.editor-foot button,
+.add-panel-head button {
+  border: 1px solid #1f2a38;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  padding: 0.25rem 0.65rem;
+  cursor: pointer;
+}
+
+.board-tools button:hover:not(:disabled),
+.board-live-row > button:hover,
+.board-live-actions button:hover,
+.editor-foot button:hover {
+  color: var(--ink);
+  border-color: #2a3a50;
+}
+
+.board-tools button[aria-pressed="true"],
+.board-tools button[aria-expanded="true"] {
+  color: var(--ink);
+  border-color: rgba(120, 170, 255, 0.45);
+  background: rgba(120, 170, 255, 0.08);
+}
+
+.board-tools button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.board-live-row > button.primary {
+  color: var(--ink);
+  font-weight: 500;
+  background: linear-gradient(180deg, #1d2c44, #172338);
+  border-color: rgba(120, 170, 255, 0.5);
+  box-shadow: 0 0 0 1px rgba(120, 170, 255, 0.08), 0 6px 18px -8px rgba(57, 135, 229, 0.55);
+}
+
+/* One line, always there: what the draft is, then what was said, cut short where the line ends
+   (the whole is the title, and the status region reads it whole); the actions keep their place. */
+.board-live-row {
+  grid-area: live;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  height: 2rem;
+}
+
+.board-live-row > button {
+  flex: none;
+}
+
+.board-draft,
+.board-live {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+.board-draft {
+  flex: 0 1 auto;
+  color: var(--ink-3);
+}
+
+.board-live {
+  flex: 0 1 auto;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.board-live-actions {
+  display: flex;
+  flex: none;
+  gap: 0.4rem;
+}
+
+/* ---- Edit mode: a faint 24-column grid under the panels, a grip on each, its corner to size it. ---- */
+
+.board-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.board-work.with-editor {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+
+.board-grid .react-grid-item {
+  transition: transform 200ms ease, width 200ms ease, height 200ms ease;
+}
+
+.board-grid .react-grid-item.react-draggable-dragging,
+.board-grid .react-grid-item.resizing {
+  transition: none;
+  z-index: 3;
+}
+
+.board-grid.editing::before {
+  content: "";
+  position: absolute;
+  inset: 16px;
+  pointer-events: none;
+  background-image: linear-gradient(to right, rgba(120, 170, 255, 0.045) 0 var(--column), transparent var(--column) 100%);
+  background-size: calc(var(--column) + 12px) 100%;
+  border-radius: 8px;
+}
+
+.board-grid .react-grid-placeholder {
+  border-radius: var(--panel-radius);
+  background: rgba(120, 170, 255, 0.1);
+  border: 1px dashed rgba(120, 170, 255, 0.45);
+  z-index: 2;
+}
+
+.board-grid.editing .react-draggable-dragging .panel-frame {
+  border-color: rgba(120, 170, 255, 0.5);
+  box-shadow: var(--panel-shadow), 0 18px 40px -18px rgba(57, 135, 229, 0.6);
+}
+
+.board-grid .react-resizable-handle {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 18px;
+  height: 18px;
+  cursor: se-resize;
+  z-index: 2;
+}
+
+.board-grid .react-resizable-handle::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--ink-3);
+  border-bottom: 2px solid var(--ink-3);
+  border-bottom-right-radius: 2px;
+}
+
+.board-grid .react-resizable-handle:hover::after {
+  border-color: var(--ink);
+}
+
+/* Outside edit mode a panel cannot be resized, and shows no corner: the board is read, not arranged. */
+.board-grid .react-resizable-hide > .react-resizable-handle {
+  display: none;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.panel-head h2 {
+  min-width: 0;
+}
+
+.panel-grip {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  cursor: grab;
+}
+
+.panel-grip span {
+  width: 8px;
+  height: 12px;
+  background-image: radial-gradient(circle, var(--ink-3) 1.2px, transparent 1.4px);
+  background-size: 4px 4px;
+}
+
+.panel-grip:hover,
+.panel-grip[aria-pressed="true"] {
+  border-color: rgba(120, 170, 255, 0.4);
+  background: rgba(120, 170, 255, 0.08);
+}
+
+.react-draggable-dragging .panel-grip {
+  cursor: grabbing;
+}
+
+.panel-frame.chosen {
+  border-color: rgba(120, 170, 255, 0.55);
+  box-shadow: var(--panel-shadow), 0 0 0 1px rgba(120, 170, 255, 0.18), 0 0 24px -6px rgba(120, 170, 255, 0.35);
+}
+
+/* react-draggable's two rules, held here, as the server's policy refuses the <style> it would add:
+   while a panel is dragged, a selection made on the way is not shown (Board.tsx keeps its place). */
+.react-draggable-transparent-selection *::-moz-selection {
+  all: inherit;
+}
+.react-draggable-transparent-selection *::selection {
+  all: inherit;
+}
+
+/* ---- "+ Panel": the registry's types. ---- */
+
+.add-panel {
+  margin: 0 16px 4px;
+  padding: 10px 12px 12px;
+  background: var(--stage);
+  border: 1px solid var(--stage-rule);
+  border-radius: 14px;
+}
+
+.add-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.add-panel h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.add-panel ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.add-panel li button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel-face);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.add-panel li button:hover {
+  border-color: rgba(120, 170, 255, 0.45);
+}
+
+.add-panel-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.add-panel-about {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---- The side editor: glass over the ground, as the stage is, beside the narrowed grid. ---- */
+
+.editor {
+  position: sticky;
+  top: 8px;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  margin: 16px 16px 16px 0;
+  padding: 12px 14px 14px;
+  background: linear-gradient(180deg, rgba(18, 25, 38, 0.92), rgba(15, 20, 28, 0.92));
+  border: 1px solid var(--stage-rule);
+  border-radius: 14px;
+  box-shadow: var(--panel-shadow);
+  font-size: 13px;
+}
+
+.editor-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.editor-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.editor-head h2 .quiet {
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.editor-section {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.editor-section h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.editor-foot {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.editor-foot button.danger {
+  margin-left: auto;
+}
+
+.editor-json {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.editor-undrawn p {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.editor-problems {
+  margin: 12px 0 0;
+  padding: 0.45rem 0.75rem 0.45rem 1.5rem;
+  border-left: 3px solid var(--state-failing);
+  color: var(--ink);
+}
+
+.field {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 8px;
+  min-width: 0;
+}
+
+.field label,
+.field-list legend,
+.field-group legend {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.field input[type="text"],
+.field select,
+.field-item input {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 4px 7px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: rgba(255, 92, 138, 0.6);
+}
+
+.field-check {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+}
+
+.field-check .field-help,
+.field-check .field-problem {
+  grid-column: 1 / -1;
+}
+
+.field-help {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* A problem's words are in ink; its mark, the failing diamond, wears the state. */
+.field-problem {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 12px;
+  color: var(--ink);
+  background: conic-gradient(from 45deg, var(--state-failing) 0 100%) left 0.4em / 7px 7px no-repeat;
+}
+
+.field-group,
+.field-list {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.field-list {
+  display: grid;
+  gap: 4px;
+}
+
+.field-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+}
+
+.field-item .field-problem {
+  grid-column: 1 / -1;
+}
+
+.quiet-button {
+  justify-self: start;
+  border: 1px solid #1f2a38;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12px;
+  padding: 0.15rem 0.55rem;
+  cursor: pointer;
+}
+
+.quiet-button:hover {
+  color: var(--ink);
+}

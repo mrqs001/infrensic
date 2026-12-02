@@ -1,0 +1,19 @@
+[Unit]
+Description=Infrensic host observer
+After=network-online.target infrensic-server.service
+Wants=network-online.target
+
+[Service]
+Slice=infrensic.slice
+EnvironmentFile=/etc/infrensic/install.env
+ExecStart=/opt/infrensic/current/bin/infr-agent observe --connections \
+  --server ${AGENT_SERVER} --identity /var/lib/infrensic/agent/identity --out /var/lib/infrensic/agent \
+  --scan-interval-s 5 --checkpoint-interval-s 300 --metrics-interval-s 15 --max-output-mb 256
+MemoryMax=256M
+CPUQuota=25%
+UMask=0077
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,98 @@
+# Three services in a chain, two replicas each, one per node. front calls mid, mid calls back,
+# all through ClusterIP Services. The 20 ms of latency per hop keeps several connections busy
+# at once, and each pod spreads its upstream calls over 16 connections, so both replicas of every
+# service take traffic.
+# The test creates namespace shop first, so it can label it for sidecar injection.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: front, namespace: shop}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: front}}
+  template:
+    metadata: {labels: {app: front}}
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector: {matchLabels: {app: front}}
+      containers:
+        - name: app
+          image: "@IMAGE@"
+          imagePullPolicy: Never
+          command: ["/infr-lab", "traffic", "serve", "--name", "front", "--instance", "$(POD_NAME)", "--listen", "0.0.0.0:7001", "--latency-ms", "20", "--upstream-conns", "16", "--upstream", "http://mid.shop.svc.cluster.local"]
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          ports: [{containerPort: 7001}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: front, namespace: shop}
+spec:
+  selector: {app: front}
+  ports: [{port: 80, targetPort: 7001}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mid, namespace: shop}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: mid}}
+  template:
+    metadata: {labels: {app: mid}}
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector: {matchLabels: {app: mid}}
+      containers:
+        - name: app
+          image: "@IMAGE@"
+          imagePullPolicy: Never
+          command: ["/infr-lab", "traffic", "serve", "--name", "mid", "--instance", "$(POD_NAME)", "--listen", "0.0.0.0:7002", "--latency-ms", "20", "--upstream-conns", "16", "--upstream", "http://back.shop.svc.cluster.local"]
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          ports: [{containerPort: 7002}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mid, namespace: shop}
+spec:
+  selector: {app: mid}
+  ports: [{port: 80, targetPort: 7002}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: back, namespace: shop}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: back}}
+  template:
+    metadata: {labels: {app: back}}
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector: {matchLabels: {app: back}}
+      containers:
+        - name: app
+          image: "@IMAGE@"
+          imagePullPolicy: Never
+          command: ["/infr-lab", "traffic", "serve", "--name", "back", "--instance", "$(POD_NAME)", "--listen", "0.0.0.0:7003", "--latency-ms", "20", "--upstream-conns", "16"]
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          ports: [{containerPort: 7003}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: back, namespace: shop}
+spec:
+  selector: {app: back}
+  ports: [{port: 80, targetPort: 7003}]

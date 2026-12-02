@@ -1,0 +1,4 @@
+# The overview URL resolves to orchard's landing and preserves the held time.
+address ?view=overview&project=orchard&$held
+lands ?view=board&project=orchard&$held
+settle settled

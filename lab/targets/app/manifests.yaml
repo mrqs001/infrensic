@@ -1,0 +1,210 @@
+# Orchard runs on k3s-1. The collector tails the containers' logs, scrapes every
+# backend replica and exports each signal to its matching Victoria service.
+# The GeoIP processor uses the pinned test database and the file exporter
+# keeps an independent copy on the node.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: orchard
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: victoria-metrics, namespace: orchard}
+spec:
+  selector: {matchLabels: {app: victoria-metrics}}
+  template:
+    metadata: {labels: {app: victoria-metrics}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: k3s-1}
+      containers:
+        - name: vm
+          image: victoriametrics/victoria-metrics:v1.155.0
+          args: ["-retentionPeriod=7d", "-opentelemetry.usePrometheusNaming=true", "-storageDataPath=/data"]
+          ports: [{containerPort: 8428, name: http}]
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: victoria-metrics-http, namespace: orchard}
+spec: {selector: {app: victoria-metrics}, ports: [{name: http, port: 8428, targetPort: http}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: victoria-logs, namespace: orchard}
+spec:
+  selector: {matchLabels: {app: victoria-logs}}
+  template:
+    metadata: {labels: {app: victoria-logs}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: k3s-1}
+      containers:
+        - name: vl
+          image: victoriametrics/victoria-logs:v1.53.0
+          args: ["-retentionPeriod=7d", "-storageDataPath=/data"]
+          ports: [{containerPort: 9428, name: http}]
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: victoria-logs-http, namespace: orchard}
+spec: {selector: {app: victoria-logs}, ports: [{name: http, port: 9428, targetPort: http}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: victoria-traces, namespace: orchard}
+spec:
+  selector: {matchLabels: {app: victoria-traces}}
+  template:
+    metadata: {labels: {app: victoria-traces}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: k3s-1}
+      containers:
+        - name: vt
+          image: victoriametrics/victoria-traces:v0.12.1
+          args: ["-retentionPeriod=7d", "-servicegraph.enableTask=true", "-storageDataPath=/data"]
+          ports: [{containerPort: 10428, name: http}]
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: victoria-traces-http, namespace: orchard}
+spec: {selector: {app: victoria-traces}, ports: [{name: http, port: 10428, targetPort: http}]}
+---
+# The headless Service exposes both backend replicas to SRV discovery.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: backend, namespace: orchard}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: backend}}
+  template:
+    metadata: {labels: {app: backend}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: k3s-1}
+      containers:
+        - name: backend
+          image: "@APP_IMAGE@"
+          command: ["/infr-lab", "app", "--mode", "backend", "--service", "orchard-api", "--rate", "4", "--duration-s", "@DURATION@", "--seed", "11", "--otlp", "http://otel-collector:4318", "--truth", "/truth/backend.jsonl"]
+          env:
+            - {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+          ports: [{containerPort: 9464, name: http}]
+          volumeMounts: [{name: truth, mountPath: /truth, subPathExpr: "$(POD_NAME)"}]
+      volumes: [{name: truth, hostPath: {path: /var/lib/infr-lab-truth, type: DirectoryOrCreate}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: backend-pods, namespace: orchard}
+spec:
+  clusterIP: None
+  selector: {app: backend}
+  ports: [{name: http, port: 9464, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: frontend-vite, namespace: orchard}
+spec:
+  selector: {matchLabels: {app: frontend-vite}}
+  template:
+    metadata: {labels: {app: frontend-vite}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: k3s-1}
+      containers:
+        - name: static
+          image: "@APP_IMAGE@"
+          command: ["/infr-lab", "app", "--mode", "frontend", "--service", "orchard-frontend", "--rate", "3", "--duration-s", "@DURATION@", "--seed", "12", "--listen", "0.0.0.0:9465", "--truth", "/truth/frontend.jsonl"]
+          env: [{name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}]
+          volumeMounts: [{name: truth, mountPath: /truth, subPathExpr: "$(POD_NAME)"}]
+      volumes: [{name: truth, hostPath: {path: /var/lib/infr-lab-truth, type: DirectoryOrCreate}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: importer, namespace: orchard}
+spec:
+  selector: {matchLabels: {app: importer}}
+  template:
+    metadata: {labels: {app: importer}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: k3s-1}
+      containers:
+        - name: importer
+          image: "@APP_IMAGE@"
+          command: ["/infr-lab", "app", "--mode", "backend", "--service", "orchard-importer", "--rate", "0.5", "--duration-s", "@DURATION@", "--seed", "13", "--listen", "0.0.0.0:9466", "--truth", "/truth/importer.jsonl"]
+          env: [{name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}]
+          volumeMounts: [{name: truth, mountPath: /truth, subPathExpr: "$(POD_NAME)"}]
+      volumes: [{name: truth, hostPath: {path: /var/lib/infr-lab-truth, type: DirectoryOrCreate}}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: otel-collector, namespace: orchard}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: otel-collector-cadvisor-reader}
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/metrics"]
+    verbs: ["get", "list", "watch"]
+  - nonResourceURLs: ["/metrics", "/metrics/cadvisor"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: otel-collector-cadvisor-reader}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: otel-collector-cadvisor-reader}
+subjects: [{kind: ServiceAccount, name: otel-collector, namespace: orchard}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: otel-collector, namespace: orchard}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: otel-collector}}
+  template:
+    metadata:
+      labels: {app: otel-collector}
+      annotations: {orchard.example/collector-config-sha256: "@CONFIG_SHA@"}
+    spec:
+      serviceAccountName: otel-collector
+      nodeSelector: {kubernetes.io/hostname: k3s-1}
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.165.0
+          args: ["--config=/conf/collector.yaml"]
+          env: [{name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}]
+          ports:
+            - {containerPort: 4317, name: otlp-grpc}
+            - {containerPort: 4318, name: otlp-http}
+            - {containerPort: 8888, name: metrics}
+            - {containerPort: 13133, name: health}
+          volumeMounts:
+            - {name: config, mountPath: /conf}
+            - {name: geoip-data, mountPath: /geoip, readOnly: true}
+            - {name: pod-logs, mountPath: /var/log/pods, readOnly: true}
+            - {name: copy, mountPath: /copy}
+            - {name: infrensic-ca, mountPath: /infrensic, readOnly: true}
+          readinessProbe: {httpGet: {path: /, port: health}, initialDelaySeconds: 3, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /, port: health}, initialDelaySeconds: 10, periodSeconds: 10}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+      volumes:
+        - {name: config, configMap: {name: otel-collector-config}}
+        - {name: geoip-data, configMap: {name: geoip-test}}
+        - {name: pod-logs, hostPath: {path: /var/log/pods, type: Directory}}
+        - {name: copy, hostPath: {path: /var/lib/infr-lab-copy, type: DirectoryOrCreate}}
+        # The lab server's CA, for the gate's sender over TLS. Absent in the rehearsal.
+        - {name: infrensic-ca, configMap: {name: infrensic-ca, optional: true}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: otel-collector, namespace: orchard}
+spec:
+  selector: {app: otel-collector}
+  ports:
+    - {name: otlp-grpc, port: 4317, targetPort: otlp-grpc}
+    - {name: otlp-http, port: 4318, targetPort: otlp-http}
+    - {name: metrics, port: 8888, targetPort: metrics}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/html.schema.json",
+  "title": "HTML",
+  "description": "Any HTML, CSS and JavaScript, in a sandboxed frame that cannot read the page, its token or the network, and cannot ask the server. Its one way out: the code can navigate its own frame to this server's origin, at a URL it chooses, and the server receives that URL; the request has no token and no cookie, it is refused and not logged, and its answer is never shown. A navigation anywhere else is refused. So a panel can tell this installation's own server something, and nobody else. Its length is bounded by the document's: at most 1 MiB.",
+  "x-reads": "any",
+  "type": "object",
+  "properties": {
+    "html": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "html"
+  ]
+}

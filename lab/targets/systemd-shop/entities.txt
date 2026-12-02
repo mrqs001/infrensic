@@ -1,0 +1,6 @@
+front
+mid
+back
+node/shop-front
+node/shop-mid
+node/shop-back

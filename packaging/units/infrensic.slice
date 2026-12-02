@@ -1,0 +1,8 @@
+[Unit]
+Description=Infrensic services and databases
+
+[Slice]
+CPUQuota=300%
+# Nothing of Infrensic is swapped: a limit reached is a refusal or a restart, never a slow machine.
+# Docker leaves a container's own swap limit unset on hosts where it finds no swap accounting, so it is held here, for all of them.
+MemorySwapMax=0

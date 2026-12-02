@@ -1,0 +1,21 @@
+# The mid service is killed and kept from restarting.
+id = "kill-mid"
+version = 1
+target = "systemd-shop"
+split = "dev"
+
+[[causes]]
+entity = "mid"
+cause_type = "process-killed"
+
+[[faults]]
+entity = "mid"
+probe = ['sh', '-c', 'systemctl is-active mid; true']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-mid"
+# A drop-in turns restarts off, so the kill holds for the whole fault window.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/mid.service.d && printf "[Service]\nRestart=no\n" > /etc/systemd/system/mid.service.d/10-restart.conf && systemctl daemon-reload && systemctl kill --signal=KILL mid']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/mid.service.d && systemctl daemon-reload && systemctl reset-failed mid; systemctl start mid']

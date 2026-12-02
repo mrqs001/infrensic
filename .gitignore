@@ -1,0 +1,12 @@
+target/
+dist/
+third_party/obi/
+third_party/coroot-node-agent/
+lab/vm/state/
+lab/runs/
+bench/data/
+bench/results/
+node_modules/
+ui/test-results/
+ui/playwright-report/
+ui/public/elk-worker.min.js

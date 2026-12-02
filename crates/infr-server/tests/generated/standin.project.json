@@ -1,0 +1,48 @@
+{
+  "schema": "infrensic.project/1",
+  "name": "standin",
+  "title": "Stand-in",
+  "parts": [
+    {
+      "id": "web",
+      "source": {
+        "service.name": "standin-web"
+      }
+    },
+    {
+      "id": "store",
+      "source": {
+        "service.name": "standin-store"
+      }
+    },
+    {
+      "id": "landing",
+      "title": "Landing"
+    },
+    {
+      "id": "curated",
+      "title": "Curated"
+    },
+    {
+      "id": "output",
+      "title": "Output"
+    }
+  ],
+  "landing": "overview",
+  "enrichers": [
+    {
+      "kind": "geo",
+      "fields": [
+        "attr.client_ip",
+        "attr.client.address"
+      ]
+    },
+    {
+      "kind": "user-agent",
+      "fields": [
+        "attr.user_agent",
+        "attr.user_agent.original"
+      ]
+    }
+  ]
+}

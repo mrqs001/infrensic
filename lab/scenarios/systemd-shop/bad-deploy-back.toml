@@ -1,0 +1,21 @@
+# A slow release of back is rolled out.
+id = "bad-deploy-back"
+version = 1
+target = "systemd-shop"
+split = "dev"
+
+[[causes]]
+entity = "back"
+cause_type = "bad-deploy"
+
+[[faults]]
+entity = "back"
+probe = ['sh', '-c', 'systemctl cat back | sha256sum']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-back"
+# A new release of the same service that answers 400 ms slower.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/back.service.d && printf "[Service]\nExecStart=\nExecStart=/usr/local/bin/infr-lab traffic serve --name back --instance back-1 --listen 10.77.0.33:7003 --access-log /srv/back/access.log --latency-ms 400\n" > /etc/systemd/system/back.service.d/20-release.conf && systemctl daemon-reload && systemctl restart back']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/back.service.d && systemctl daemon-reload && systemctl restart back']

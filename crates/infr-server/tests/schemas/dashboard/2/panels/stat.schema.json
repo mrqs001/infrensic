@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/2/panels/stat.schema.json",
+  "x-reads": [
+    "app-series"
+  ],
+  "type": "object",
+  "required": [
+    "figure"
+  ],
+  "properties": {
+    "figure": {
+      "$ref": "../dashboard.schema.json#/$defs/figure"
+    }
+  },
+  "additionalProperties": false
+}

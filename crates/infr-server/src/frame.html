@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<title>A panel's own HTML</title>
+<style>
+:root { color-scheme: dark; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.4 system-ui, sans-serif; color: #e9eef5; background: transparent; overflow: auto; }
+</style>
+<script>
+// The shell of an html panel, served at /frame/html under its own policy: no network, no origin
+// (a sandbox with scripts only), framed by the page alone. It does nothing until its parent, the
+// page, posts it the panel; a visit of its own, or a message from any other window, is ignored.
+//
+// The one way out, and its limit: the panel's code can navigate its own frame to this origin, at
+// a URL of its choosing, and this installation's server receives that URL. The request carries no
+// token and no cookie, the server refuses it and logs nothing of it, and its answer is never shown
+// (every response but this shell says `frame-ancestors 'none'`). A navigation to any other origin
+// is refused by the page's policy, whose frame-src is `'self'`. So a panel can tell this installation's own server
+// something, and nobody else.
+//
+// What the policy leaves open is closed here, before the panel's code runs: WebRTC's peer
+// connections, which reach any address the code names, and nested frames and documents written
+// again, which would bring them back with a window of their own. Every function the shell calls
+// after the panel's code has run is taken now, so that the code cannot change what it does.
+(() => {
+  "use strict";
+  const apply = Reflect.apply;
+  const getter = (proto, name) => Reflect.getOwnPropertyDescriptor(proto, name).get;
+  const keysOf = Object.keys;
+  const isArray = Array.isArray;
+  const protoOf = Object.getPrototypeOf;
+  const PlainObject = Object.prototype;
+  const Custom = CustomEvent;
+  const dispatch = EventTarget.prototype.dispatchEvent;
+  // `parent` can be written over by the panel's code: the shell's parent is the one it had at first.
+  const parentWindow = window.parent;
+  const sourceOf = getter(MessageEvent.prototype, "source");
+  const originOf = getter(MessageEvent.prototype, "origin");
+  const dataOf = getter(MessageEvent.prototype, "data");
+  const portsOf = getter(MessageEvent.prototype, "ports");
+  const nodeType = getter(Node.prototype, "nodeType");
+  const parentOf = getter(Node.prototype, "parentNode");
+  const textOf = getter(Node.prototype, "textContent");
+  const tagOf = getter(Element.prototype, "tagName");
+  const addedOf = getter(MutationRecord.prototype, "addedNodes");
+  const lengthOf = getter(NodeList.prototype, "length");
+  const item = NodeList.prototype.item;
+  const select = Element.prototype.querySelectorAll;
+  const removeChild = Node.prototype.removeChild;
+  const replaceChild = Node.prototype.replaceChild;
+  const namesOf = Element.prototype.getAttributeNames;
+  const getAttribute = Element.prototype.getAttribute;
+  const setAttribute = Element.prototype.setAttribute;
+  const make = Document.prototype.createElement;
+  const setHTML = Reflect.getOwnPropertyDescriptor(Element.prototype, "innerHTML").set;
+  const setText = Reflect.getOwnPropertyDescriptor(Node.prototype, "textContent").set;
+  const attach = Element.prototype.attachShadow;
+  const observe = MutationObserver.prototype.observe;
+  const page = new URL(location.href).origin;
+
+  // WebRTC reaches any address, and no policy of this browser stops it: it is not here.
+  for (const name of Object.getOwnPropertyNames(window)) if (/^(webkit|moz)?RTC/.test(name)) delete window[name];
+  // No document is written again, and no markup makes a shadow root the shell cannot see.
+  for (const [proto, name] of [[Document.prototype, "open"], [Document.prototype, "write"], [Document.prototype, "writeln"], [Element.prototype, "setHTMLUnsafe"], [ShadowRoot.prototype, "setHTMLUnsafe"], [Document, "parseHTMLUnsafe"]]) delete proto[name];
+  // No nested frame or embedded document: each is taken out as it is put in, before it loads.
+  const NESTED = "iframe, frame, frameset, object, embed, fencedframe, portal";
+  const nested = { __proto__: null, IFRAME: true, FRAME: true, FRAMESET: true, OBJECT: true, EMBED: true, FENCEDFRAME: true, PORTAL: true };
+  const out = (node) => {
+    const parent = apply(parentOf, node, []);
+    if (parent !== null) apply(removeChild, parent, [node]);
+  };
+  const strip = (node) => {
+    if (apply(nodeType, node, []) !== 1) return;
+    if (nested[apply(tagOf, node, [])] === true) return out(node);
+    const inner = apply(select, node, [NESTED]);
+    for (let i = apply(lengthOf, inner, []) - 1; i >= 0; i--) out(apply(item, inner, [i]));
+  };
+  const watch = new MutationObserver((records) => {
+    for (let r = 0; r < records.length; r++) {
+      const added = apply(addedOf, records[r], []);
+      for (let i = apply(lengthOf, added, []) - 1; i >= 0; i--) strip(apply(item, added, [i]));
+    }
+  });
+  const watching = { childList: true, subtree: true };
+  apply(observe, watch, [document, watching]);
+  Element.prototype.attachShadow = function attachShadow(init) {
+    const root = apply(attach, this, [init]);
+    apply(observe, watch, [root, watching]);
+    return root;
+  };
+  // Where the frame may go is the page's to say: its frame-src lets it load this origin alone, and
+  // every answer of this origin but the shell refuses to be framed.
+
+  if (parentWindow === window) return;
+
+  const plain = (v) => typeof v === "object" && v !== null && !isArray(v) && protoOf(v) === PlainObject;
+  const exactly = (m, names) => {
+    const keys = keysOf(m);
+    return keys.length === names.length && names.every((n) => keys.includes(n));
+  };
+  const api = {
+    answers: {},
+    frame: null,
+    /** Opens one of Explore's views: services, logs, traces, platform, map, ports or hosts. */
+    open(view) {
+      parentWindow.postMessage({ infrensic: "open", view }, page);
+    },
+    /** Moves the board's V to a time in nanoseconds, inside its range: a decimal string, a BigInt, or a whole number. */
+    setV(ns) {
+      parentWindow.postMessage({ infrensic: "v", v: typeof ns === "bigint" || (typeof ns === "number" && Number.isSafeInteger(ns)) ? String(ns) : ns }, page);
+    },
+  };
+  window.infrensic = api;
+  let drawn = false;
+
+  /** The panel's HTML in the body, and each of its scripts made again, so that it runs, in order. */
+  const put = (html) => {
+    apply(setHTML, document.body, [html]);
+    strip(document.body);
+    const found = apply(select, document.body, ["script"]);
+    const scripts = [];
+    for (let i = 0; i < apply(lengthOf, found, []); i++) scripts[i] = apply(item, found, [i]);
+    for (let i = 0; i < scripts.length; i++) {
+      const old = scripts[i];
+      const parent = apply(parentOf, old, []);
+      if (parent === null) continue;
+      const fresh = apply(make, document, ["script"]);
+      const names = apply(namesOf, old, []);
+      for (let n = 0; n < names.length; n++) apply(setAttribute, fresh, [names[n], apply(getAttribute, old, [names[n]])]);
+      apply(setText, fresh, [apply(textOf, old, [])]);
+      apply(replaceChild, parent, [fresh, old]);
+    }
+  };
+
+  window.addEventListener("message", (event) => {
+    // `isTrusted` is the event's own, and no code can set it: a message the panel's code made is not one.
+    if (event.isTrusted !== true || apply(sourceOf, event, []) !== parentWindow || apply(originOf, event, []) !== page || apply(portsOf, event, []).length !== 0) return;
+    const m = apply(dataOf, event, []);
+    if (!plain(m) || !plain(m.answers) || !plain(m.frame)) return;
+    if (m.infrensic === "panel" && !drawn && exactly(m, ["infrensic", "html", "answers", "frame"]) && typeof m.html === "string") {
+      drawn = true;
+      api.answers = m.answers;
+      api.frame = m.frame;
+      put(m.html);
+    } else if (m.infrensic === "answers" && drawn && exactly(m, ["infrensic", "answers", "frame"])) {
+      api.answers = m.answers;
+      api.frame = m.frame;
+      apply(dispatch, window, [new Custom("infrensic:answers", { detail: { answers: m.answers, frame: m.frame } })]);
+    }
+  });
+})();
+</script>
+</head>
+<body></body>
+</html>

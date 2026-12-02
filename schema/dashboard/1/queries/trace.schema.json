@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/queries/trace.schema.json",
+  "title": "One trace",
+  "description": "One request's spans, by its trace ID. The page gives the time range, V and K; a query never names them.",
+  "x-binding": {
+    "route": "/v1/app/traces/{trace_id}",
+    "fields": [
+      {
+        "from": "trace_id",
+        "to": "trace_id",
+        "how": "path",
+        "type": "hex32"
+      },
+      {
+        "from": "part",
+        "to": "part",
+        "how": "once",
+        "type": "text"
+      }
+    ],
+    "page": [
+      "k",
+      "project",
+      "project_version"
+    ],
+    "step": "none",
+    "v": null
+  },
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The trace ID: 32 hexadecimal digits, or a variable that holds one."
+    },
+    "part": {
+      "$ref": "../dashboard.schema.json#/$defs/name",
+      "description": "Only the rows of this part of the dashboard's project."
+    }
+  },
+  "required": [
+    "trace_id"
+  ],
+  "examples": [
+    {
+      "id": "request",
+      "kind": "trace",
+      "trace_id": "0af7651916cd43dd8448eb211c80319c"
+    }
+  ]
+}

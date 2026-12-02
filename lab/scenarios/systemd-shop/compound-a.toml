@@ -1,0 +1,37 @@
+# Two things at once on different hosts: a slow release of mid, and front failing some requests.
+id = "compound-a"
+version = 1
+target = "systemd-shop"
+split = "dev"
+
+[[causes]]
+entity = "mid"
+cause_type = "bad-deploy"
+
+[[causes]]
+entity = "front"
+cause_type = "bad-config"
+
+[[faults]]
+entity = "mid"
+probe = ['sh', '-c', 'systemctl cat mid | sha256sum']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-mid"
+# A new release of the same service that answers 400 ms slower.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/mid.service.d && printf "[Service]\nExecStart=\nExecStart=/usr/local/bin/infr-lab traffic serve --name mid --instance mid-1 --listen 10.77.0.32:7002 --upstream http://10.77.0.33:7003 --latency-ms 400\n" > /etc/systemd/system/mid.service.d/20-release.conf && systemctl daemon-reload && systemctl restart mid']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/mid.service.d && systemctl daemon-reload && systemctl restart mid']
+
+[[faults]]
+entity = "front"
+probe = ['sh', '-c', 'systemctl cat front | sha256sum']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-front"
+# A setting that makes three requests in ten fail.
+start = ['sh', '-c', 'mkdir -p /etc/systemd/system/front.service.d && printf "[Service]\nExecStart=\nExecStart=/usr/local/bin/infr-lab traffic serve --name front --instance front-1 --listen 0.0.0.0:7001 --upstream http://10.77.0.32:7002 --access-log /var/log/shop/front.access.log --fail-rate 0.3\n" > /etc/systemd/system/front.service.d/20-release.conf && systemctl daemon-reload && systemctl restart front']
+stop = ['sh', '-c', 'rm -rf /etc/systemd/system/front.service.d && systemctl daemon-reload && systemctl restart front']

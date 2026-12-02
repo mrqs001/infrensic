@@ -1,0 +1,165 @@
+/* `table`: Explore's tables, made dense for a panel. The header stays at the top, the rows scroll
+   in the rest of the body, and the notes sit under them. Numbers are right-aligned in tabular
+   figures; text cells are cut with an ellipsis, their whole value in their title. */
+
+.table-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.table-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  /* The scrollbar sits in the panel's own tone, not the system's. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
+}
+
+.table-rows:focus {
+  outline: none;
+}
+
+table.table-grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-grid th,
+.table-grid td {
+  padding: 3px 10px 3px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.table-grid th:last-child,
+.table-grid td:last-child {
+  padding-right: 2px;
+}
+
+.table-grid th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 0;
+  background: var(--panel-top);
+  border-bottom-color: var(--track);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.table-sort {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.table-sort:hover,
+th[aria-sort] .table-sort {
+  color: var(--ink);
+}
+
+.table-sort:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.table-arrow {
+  display: inline-block;
+  min-width: 0.6em;
+  color: var(--ink-2);
+}
+
+/* The arrow is drawn, not written: the header's text stays its title. */
+th[aria-sort="descending"] .table-arrow::after {
+  content: "↓";
+}
+
+th[aria-sort="ascending"] .table-arrow::after {
+  content: "↑";
+}
+
+.table-grid .num {
+  text-align: right;
+}
+
+.table-grid th.num .table-sort {
+  flex-direction: row-reverse;
+}
+
+.table-grid td {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+
+.table-grid td.body {
+  max-width: 64ch;
+}
+
+/* A clock time and a field missing are quieter than the values beside them. */
+.table-grid td.clock {
+  color: var(--ink-2);
+}
+
+.table-grid td.missing {
+  color: var(--ink-3);
+}
+
+.table-grid td .state-icon {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+/* A row that opens something: its hover and focus lift it, and a bar on its left marks it. */
+.table-grid tr.opens {
+  cursor: pointer;
+}
+
+.table-grid tr.opens:hover td,
+.table-grid tr.opens:focus-visible td {
+  background: var(--raised);
+}
+
+.table-grid tr.opens:focus-visible {
+  outline: none;
+}
+
+.table-grid tr.opens:focus-visible td:first-child,
+.table-grid tr.opens:hover td:first-child {
+  box-shadow: inset 2px 0 0 var(--focus);
+}
+
+.table-grid td:first-child,
+.table-grid th:first-child {
+  padding-left: 6px;
+}
+
+.table-notes {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}

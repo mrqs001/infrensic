@@ -1,0 +1,43 @@
+{
+  "project": "histogram-only",
+  "project_version": 1,
+  "k": 900,
+  "from_ns": 1800000000000000000,
+  "to_ns": 1800003600000000000,
+  "parts": [
+    {
+      "id": "api",
+      "is": "source",
+      "state": null,
+      "counters": [],
+      "histograms": [
+        {
+          "name": "http_server_request_duration_ms",
+          "unit": "ms",
+          "route_key": "route",
+          "status_key": "status_code",
+          "count": 3000.0,
+          "p95": 420.0
+        }
+      ],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    },
+    {
+      "id": "db",
+      "is": "none",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": []
+    }
+  ],
+  "edges": [],
+  "complete": true,
+  "said": []
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/queries/sources.schema.json",
+  "title": "Telemetry sources",
+  "description": "The sources seen in the window, each with its tie to the map. The page gives the time range, V and K; a query never names them.",
+  "x-binding": {
+    "route": "/v1/app/sources",
+    "fields": [
+      {
+        "from": "part",
+        "to": "part",
+        "how": "once",
+        "type": "text"
+      }
+    ],
+    "page": [
+      "from",
+      "to",
+      "k",
+      "project",
+      "project_version"
+    ],
+    "step": "none",
+    "v": null
+  },
+  "properties": {
+    "part": {
+      "$ref": "../dashboard.schema.json#/$defs/name",
+      "description": "Only the rows of this part of the dashboard's project."
+    }
+  },
+  "examples": [
+    {
+      "id": "sources",
+      "kind": "sources"
+    }
+  ]
+}

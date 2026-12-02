@@ -1,0 +1,3 @@
+# hosts-orchard: Hosts of orchard: its hosts combined, each the whole host, its workloads by namespace
+address ?view=hosts&project=orchard&$held
+settle settled

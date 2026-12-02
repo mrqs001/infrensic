@@ -1,0 +1,34 @@
+{
+  "project": "gpu",
+  "project_version": 1,
+  "k": 900,
+  "from_ns": 1800000000000000000,
+  "to_ns": 1800003600000000000,
+  "parts": [
+    {
+      "id": "trainer",
+      "is": "source",
+      "state": null,
+      "counters": [],
+      "histograms": [],
+      "logs": null,
+      "spans": null,
+      "clients": null,
+      "gpu": [
+        {
+          "name": "gpu_memory_used_bytes",
+          "device_key": "gpu",
+          "max": 0.0
+        },
+        {
+          "name": "gpu_utilization",
+          "device_key": "gpu",
+          "max": 87.0
+        }
+      ]
+    }
+  ],
+  "edges": [],
+  "complete": true,
+  "said": []
+}

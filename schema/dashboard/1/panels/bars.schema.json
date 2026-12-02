@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/bars.schema.json",
+  "title": "Bars",
+  "description": "Ranked bars, such as the slowest routes.",
+  "x-reads": [
+    "app-series",
+    "log-stats"
+  ],
+  "type": "object",
+  "properties": {
+    "unit": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "The unit values are shown in."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "slow_above": {
+      "type": "number",
+      "description": "A bar over this wears the slow state."
+    },
+    "failing_above": {
+      "type": "number",
+      "description": "A bar over this wears the failing state."
+    },
+    "tone": {
+      "enum": [
+        "traffic"
+      ],
+      "description": "traffic: requests and people, drawn in violet. Only with no threshold."
+    }
+  },
+  "additionalProperties": false
+}

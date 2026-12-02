@@ -1,0 +1,234 @@
+/* The drawer beside the board: glass over the board, its panels stacked at their own heights. */
+
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  /* As wide as the widest of the drawer's own panels in it (Board.tsx), at most the window. */
+  width: min(var(--drawer-width, 560px), 94vw);
+  background: linear-gradient(180deg, #121926, #0b0f16);
+  border-left: 1px solid var(--stage-rule);
+  box-shadow:
+    -28px 0 56px -28px rgba(0, 0, 0, 0.85),
+    inset 1px 0 0 rgba(255, 255, 255, 0.03);
+  animation: drawer-opens 180ms ease-out;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.drawer-head h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-close {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--raised);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.drawer-close:hover {
+  color: var(--ink);
+}
+
+.drawer-close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.drawer-panels {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 18px;
+}
+
+.drawer-cell {
+  flex: none;
+  min-width: 0;
+}
+
+.drawer-missing {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* The part's links into Explore, under the drawer's head. */
+.drawer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+.drawer-links a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(179, 189, 201, 0.35);
+  text-underline-offset: 3px;
+}
+
+.drawer-links a:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+.drawer-links a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* In edit mode, the drawer's panels under the grid: each a button that opens the side editor. */
+.drawer-row {
+  margin: 0 16px 16px;
+  padding: 10px 12px 12px;
+  border: 1px dashed var(--stage-rule);
+  border-radius: 14px;
+}
+
+.drawer-row h2 {
+  display: inline;
+  margin: 0 10px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.drawer-row-about {
+  display: inline;
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.drawer-row ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drawer-row button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel-face);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.drawer-row button:hover,
+.drawer-row button[aria-pressed="true"] {
+  border-color: rgba(120, 170, 255, 0.45);
+}
+
+.drawer-row button.has-problem {
+  border-left: 3px solid var(--state-failing);
+}
+
+.drawer-row button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.drawer-row-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.drawer-row-size,
+.drawer-row-by {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.drawer-row-problem {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* "+ Panel": where a type goes, on its card, and the other place beside it. */
+.add-panel li.add-panel-type {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.add-panel li.add-panel-type > button:first-child {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+.add-panel-place {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.add-panel li.add-panel-type > button.add-panel-other {
+  flex: none;
+  width: auto;
+  height: auto;
+  align-self: flex-start;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--ink-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.add-panel li.add-panel-type > button.add-panel-other:hover {
+  color: var(--ink);
+  border-color: var(--rule);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer {
+    animation: none;
+  }
+}
+
+@keyframes drawer-opens {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}

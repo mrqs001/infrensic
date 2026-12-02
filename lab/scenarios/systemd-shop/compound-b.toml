@@ -1,0 +1,37 @@
+# Two things at once on different hosts: back's disk is full, and mid's host drops packets.
+id = "compound-b"
+version = 2
+target = "systemd-shop"
+split = "sealed"
+
+[[causes]]
+entity = "back"
+cause_type = "resource-disk"
+
+[[causes]]
+entity = "node/shop-mid"
+cause_type = "network-loss"
+
+[[faults]]
+entity = "back"
+probe = ['sh', '-c', 'if [ -e /srv/back/.cache.bin ] && [ "$(df --output=avail /srv/back | tail -1)" -lt 64 ]; then echo full; else echo free; fi']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-back"
+# Fills the 64 MB filesystem that holds back's access log, and refuses when that filesystem is not mounted: the same path would then be the guest's root disk. The probe reads full only when no space is left.
+start = ['sh', '-c', 'mountpoint -q /srv/back || exit 1; dd if=/dev/zero of=/srv/back/.cache.bin bs=1M 2>/dev/null; true']
+stop = ['rm', '-f', '/srv/back/.cache.bin']
+
+[[faults]]
+entity = "node/shop-mid"
+probe = ['sh', '-c', 'tc qdisc show | grep -c netem; true']
+expires_s = 900
+
+[faults.mechanism]
+kind = "node-shell"
+host = "shop-mid"
+# On the lab network's interface only. The guest's management interface is untouched.
+start = ['sh', '-c', 'dev=$(ip -o route get 10.77.0.1 | sed "s/.* dev \([^ ]*\).*/\1/"); tc qdisc add dev "$dev" root netem loss 30%']
+stop = ['sh', '-c', 'dev=$(ip -o route get 10.77.0.1 | sed "s/.* dev \([^ ]*\).*/\1/"); tc qdisc del dev "$dev" root']

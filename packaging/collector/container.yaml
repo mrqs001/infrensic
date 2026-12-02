@@ -1,0 +1,8 @@
+# Merge under the existing Compose collector service. Stage files readable by its UID.
+environment:
+  INFR_OTLP_ENDPOINT: https://172.17.0.1:4318
+  INFR_TOKEN_FILE: /infrensic/ingest.token
+  INFR_CA_FILE: /infrensic/ca.pem
+volumes:
+  - /etc/otelcol/infrensic/ingest.token:/infrensic/ingest.token:ro
+  - /etc/otelcol/infrensic/ca.pem:/infrensic/ca.pem:ro

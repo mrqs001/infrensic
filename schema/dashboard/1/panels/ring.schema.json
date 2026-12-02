@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infrensic.invalid/schema/dashboard/1/panels/ring.schema.json",
+  "title": "A ring",
+  "description": "A figure as a part of its limit.",
+  "x-reads": [
+    "app-series",
+    "log-stats",
+    "workload-metrics",
+    "host-metrics"
+  ],
+  "type": "object",
+  "properties": {
+    "figure": {
+      "$ref": "../dashboard.schema.json#/$defs/figure"
+    },
+    "of": {
+      "anyOf": [
+        {
+          "$ref": "../dashboard.schema.json#/$defs/figure"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "The whole the figure is part of: a figure, or a number."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "figure",
+    "of"
+  ]
+}

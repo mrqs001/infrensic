@@ -1,0 +1,3 @@
+# traces-orchard: Traces of orchard, its parts' traces alone, with the part menu
+address ?view=traces&project=orchard&$held
+settle .traces table

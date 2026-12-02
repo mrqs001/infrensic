@@ -1,0 +1,4 @@
+{"__REALTIME_TIMESTAMP":"1800000010000000","_SYSTEMD_UNIT":"mid.service","PRIORITY":"6","MESSAGE":"listening on 10.77.0.31:7002","_HOSTNAME":"shop-app"}
+{"__REALTIME_TIMESTAMP":"1800000620000000","_SYSTEMD_UNIT":"mid.service","PRIORITY":"3","MESSAGE":"upstream connect error: connection refused","_HOSTNAME":"shop-app"}
+{"__REALTIME_TIMESTAMP":"1800000621000000","_SYSTEMD_UNIT":"cron.service","PRIORITY":"6","MESSAGE":"started stress-ng --infr-lab --cpu 2","_HOSTNAME":"shop-app"}
+{"__REALTIME_TIMESTAMP":"1800000622000000","_SYSTEMD_UNIT":"chronyd.service","PRIORITY":"6","MESSAGE":"Selected source 10.77.0.1","_HOSTNAME":"shop-app"}

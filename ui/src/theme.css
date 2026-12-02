@@ -1,0 +1,95 @@
+/* The page and the canvas share the colour tokens in dash/palette.ts.
+
+   Text is in the ink colours. A state's colour is on its mark, its icon and a large figure, and
+   nowhere else. Series colours are for marks alone, never for text.
+
+   Series colours have at least 3:1 contrast against the panel. Each series also has a distinct
+   dash pattern and a legend entry. The map uses a single hue with increasing lightness. */
+:root {
+  color-scheme: dark;
+  --ground: #080b11;
+  --glow: #102033;
+  /* The colour a panel is counted as: the middle of its gradient, used for palette contrast. */
+  --panel: #10151d;
+  --panel-top: #121926;
+  --panel-bottom: #0f141c;
+  --raised: #151c27;
+  /* 15.7:1, 9.6:1 and 6.2:1 on the panel. */
+  --ink: #e9eef5;
+  --ink-2: #b3bdc9;
+  --ink-3: #8b97a6;
+  --rule: #1c2531;
+  --grid: #18202b;
+  --track: #202a36;
+
+  /* State: fine, slow, failing, and not known. Each goes with its icon and its word. */
+  --state-fine: #3ee0c4;
+  --state-slow: #ffb84d;
+  --state-failing: #ff5c8a;
+  --state-unknown: #6d7a8b;
+  /* Requests and people, where the document says so. */
+  --traffic: #a78bfa;
+
+  /* The one series palette, in its fixed order. */
+  --s1: #3987e5;
+  --s2: #8a9a10;
+  --s3: #a8449f;
+  --s4: #008300;
+  --s5: #2a9fd6;
+
+  /* The living drawing. */
+  --part: #0e1a2a;
+  --edge: #3f6a98;
+  --stage: rgba(255, 255, 255, 0.025);
+  --stage-rule: rgba(120, 170, 255, 0.12);
+
+  /* A panel above the ground: its face, a light edge inside its top, and a shadow under it. */
+  --panel-face: linear-gradient(180deg, var(--panel-top), var(--panel-bottom));
+  --panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 12px 28px -16px rgba(0, 0, 0, 0.7);
+  --panel-radius: 12px;
+
+  /* What a mark means beyond its series: V, a host not watched, focus. Never on text. */
+  --v: var(--ink);
+  /* A host not watched, in Explore: its own token, the yellow the series palette had at its fourth slot. */
+  --unseen: #c98500;
+  --focus: var(--s1);
+
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--ground);
+  font-variant-numeric: tabular-nums;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* The ground: a soft glow from above, fixed behind the page. */
+body {
+  margin: 0;
+  background: var(--ground) radial-gradient(1200px 420px at 25% 0%, var(--glow) 0%, var(--ground) 62%) fixed no-repeat;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
