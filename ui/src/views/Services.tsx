@@ -165,23 +165,33 @@ interface Of {
 
 /** The view's head: its title, what it counts at V (the V of the map drawn), and what changed above the list. */
 function Head({ title, counts, frame, kept, producers, lookbackS, onChanged }: { title: string; counts: { at: AtV; n: number }[]; frame: ExploreFrame; kept: Kept; producers: ProducerFacts[]; lookbackS: number; onChanged: Props["onChanged"] }) {
+  const [showDiff, setShowDiff] = useState(false);
   return (
     <>
       <header className="svc-head">
-        <h2>
-          {title} <span className="svc-at">at V, {clock(kept.at.v)}</span>
-        </h2>
-        {counts.length > 0 && (
-          <ul className="svc-counts" aria-label="By state at V">
-            {counts.map((c) => (
-              <li key={c.at.word}>
-                <StateIcon state={c.at.icon} /> {c.n} {c.at.word}
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="svc-head-left">
+          <h2>{title}</h2>
+          {counts.length > 0 && (
+            <ul className="svc-counts" aria-label="By state">
+              {counts.map((c) => (
+                <li key={c.at.word} className={`svc-pill svc-pill-${c.at.icon}`}>
+                  <StateIcon state={c.at.icon} /> {c.n} {c.at.word}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <button
+          type="button"
+          className="tb-btn ghost svc-diff-toggle"
+          aria-expanded={showDiff}
+          title={`Compare range start with ${clock(kept.at.v)}`}
+          onClick={() => setShowDiff((d) => !d)}
+        >
+          {showDiff ? "Hide diff" : "Compare changes"}
+        </button>
       </header>
-      <Changed frame={frame} lookbackS={lookbackS} producers={producers} onChanged={onChanged} />
+      {showDiff && <Changed frame={frame} lookbackS={lookbackS} producers={producers} onChanged={onChanged} />}
     </>
   );
 }
@@ -298,6 +308,7 @@ function AllServices({ unclaimed, frame, kept, mapAnswer, graph, host, selected,
   const unitCount = useMemo(() => graph.workloads.filter((w) => w.key.kind === "Unit").length, [graph.workloads]);
   const hasNonUnits = useMemo(() => graph.workloads.some((w) => w.key.kind !== "Unit"), [graph.workloads]);
   const [showSystemUnits, setShowSystemUnits] = useState<boolean | null>(null);
+  const [query, setQuery] = useState("");
   const hideUnits = showSystemUnits === null ? hasNonUnits && unitCount > 8 : !showSystemUnits;
   const allRows = useMemo(
     () =>
@@ -313,18 +324,31 @@ function AllServices({ unclaimed, frame, kept, mapAnswer, graph, host, selected,
         }),
     [graph, host, telemetry, unclaimed, earlier, pages.paged],
   );
-  const rows = useMemo(() => (hideUnits ? allRows.filter((r) => r.key.kind !== "Unit") : allRows), [allRows, hideUnits]);
+  const q = query.trim().toLowerCase();
+  const rows = useMemo(() => {
+    let list = hideUnits ? allRows.filter((r) => r.key.kind !== "Unit") : allRows;
+    if (q) list = list.filter((r) => workloadLabel(r.key).toLowerCase().includes(q) || kindLabel(r.key.kind).toLowerCase().includes(q));
+    return list;
+  }, [allRows, hideUnits, q]);
   return (
     <>
-      <Head title={unclaimed ? "What no project claims" : "Every service"} counts={countsOf(allRows)} frame={frame} kept={kept} producers={producers} lookbackS={lookbackS} onChanged={onChanged} />
-      {hasNonUnits && unitCount > 8 && (
-        <div className="svc-filter-bar">
+      <Head title={unclaimed ? "Unclaimed services" : "Services"} counts={countsOf(allRows)} frame={frame} kept={kept} producers={producers} lookbackS={lookbackS} onChanged={onChanged} />
+      <div className="svc-filter-bar">
+        <input
+          type="search"
+          className="svc-search"
+          aria-label="Filter services"
+          placeholder="Filter services by name or namespace…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {hasNonUnits && unitCount > 8 && (
           <label className="svc-toggle">
             <input type="checkbox" checked={!hideUnits} onChange={(e) => setShowSystemUnits(e.target.checked)} />
             Show OS systemd units ({unitCount})
           </label>
-        </div>
-      )}
+        )}
+      </div>
       <div className="svc-rows" tabIndex={0} aria-label={unclaimed ? "The workloads and sources no project claims" : "Every service at V"} aria-busy={(!answer && !problem) || undefined}>
         {rows.length === 0 ? <p className="empty">{unclaimed ? "Every workload at V is a part of a project." : "Nothing ran at V, as far as the agents could see."}</p> : <Table rows={rows} partOf={null} selected={selected} onOpen={onOpen} host={host} />}
         {!unclaimed && problem && <p className="quiet svc-note">The telemetry tied could not be read: {problem}</p>}
@@ -347,7 +371,7 @@ function signalsOf(answer: SourcesAnswer | null, more: boolean, problem: string 
   return (key: WorkloadKey) => {
     const signals = [...(tied.get(keyId(key)) ?? [])].sort().join(", ");
     if (more) return signals ? `${signals} (more sources to read)` : "more sources to read";
-    return signals || "none tied";
+    return signals || "—";
   };
 }
 
@@ -375,17 +399,17 @@ function Table({ rows, partOf, selected, onOpen, host }: { rows: Row[]; partOf: 
           </th>
           {parts && <th scope="col">Workload</th>}
           <th scope="col" className="state">
-            State at V
+            Status
           </th>
-          <th scope="col">Kind</th>
+          <th scope="col">Runtime</th>
           <th scope="col">Hosts</th>
           <th scope="col" className="num">
-            {parts ? "Members" : "Processes"}
+            {parts ? "Members" : "Procs"}
           </th>
           <th scope="col" className="num">
             Connections
           </th>
-          <th scope="col">Telemetry in the range</th>
+          <th scope="col">Telemetry</th>
         </tr>
       </thead>
       <tbody>

@@ -29,8 +29,7 @@ import { askingKey, askingOf, PartMenu, scopeNote, shownFor, signalParams, trace
 const SIZES = [10, 50, 100, 500];
 const DEFAULT_SIZE = 100;
 
-const API_LOGS = ["service=orchard-api", "attr.event_name=http_request_completed", "attr.route!=/healthz", "attr.route!=/readyz"];
-const THREE = "service=~orchard-api|orchard-importer|orchard-frontend";
+const NO_HEALTH = ["attr.route!=/healthz", "attr.route!=/readyz"];
 const COUNTRY = "attr.geo.country.iso_code";
 
 interface Column {
@@ -44,7 +43,7 @@ interface Column {
 interface Preset {
   id: string;
   title: string;
-  group: "Application logs" | "Traffic and location";
+  group: "Quick queries" | "Traffic";
   where: string[];
   or: string[];
   says: string;
@@ -57,11 +56,11 @@ interface Preset {
 const PRESETS: Preset[] = [
   {
     id: "routes",
-    title: "Requests by route and status",
-    group: "Application logs",
-    where: API_LOGS,
+    title: "Routes & status",
+    group: "Quick queries",
+    where: NO_HEALTH,
     or: [],
-    says: "orchard-api's completed requests, health checks left out: how many, and their mean duration.",
+    says: "Requests grouped by route and status code, excluding health checks.",
     stats: {
       by: ["attr.route", "attr.status_code"],
       agg: ["count", "avg:attr.duration_ms"],
@@ -74,53 +73,15 @@ const PRESETS: Preset[] = [
       ],
     },
   },
-  { id: "errors", title: "Errors and 5xx", group: "Application logs", where: [THREE], or: ["severity=ERROR", "attr.status_code>=500"], says: "Lines of the three services of severity ERROR, or with a status of 500 or more." },
-  {
-    id: "countries",
-    title: "Countries",
-    group: "Traffic and location",
-    where: [...API_LOGS, `${COUNTRY}?`],
-    or: [],
-    says: "The top 500 client locations by request count, with coordinates.",
-    stats: {
-      by: [COUNTRY, "attr.geo.city_name", "attr.geo.location.lat", "attr.geo.location.lon"],
-      agg: ["count"],
-      sort: "count:desc",
-      limit: 500,
-      columns: [
-        { key: COUNTRY, title: "Country" },
-        { key: "attr.geo.city_name", title: "City" },
-        { key: "attr.geo.location.lat", title: "Latitude", num: true },
-        { key: "attr.geo.location.lon", title: "Longitude", num: true },
-        { key: "count", title: "Requests", num: true, show: count },
-      ],
-    },
-  },
-  {
-    id: "routes-by-country",
-    title: "Routes by country",
-    group: "Traffic and location",
-    where: [...API_LOGS, `${COUNTRY}?`],
-    or: [],
-    says: "Requests by their client's country and the route asked.",
-    stats: {
-      by: [COUNTRY, "attr.route"],
-      agg: ["count"],
-      sort: "count:desc",
-      columns: [
-        { key: COUNTRY, title: "Country" },
-        { key: "attr.route", title: "Route" },
-        { key: "count", title: "Requests", num: true, show: count },
-      ],
-    },
-  },
+  { id: "errors", title: "Errors & 5xx", group: "Quick queries", where: [], or: ["severity=ERROR", "attr.status_code>=500"], says: "Lines with severity ERROR or HTTP status 500+." },
+  { id: "slow", title: "Slow (>500ms)", group: "Quick queries", where: ["attr.duration_ms>=500"], or: [], says: "Requests taking 500 ms or longer." },
   {
     id: "agents",
     title: "User agents",
-    group: "Traffic and location",
-    where: API_LOGS,
+    group: "Traffic",
+    where: NO_HEALTH,
     or: [],
-    says: "Requests by the user agent that sent them.",
+    says: "Requests grouped by user agent.",
     stats: {
       by: ["attr.user_agent"],
       agg: ["count"],
@@ -134,10 +95,10 @@ const PRESETS: Preset[] = [
   {
     id: "clients",
     title: "Clients",
-    group: "Traffic and location",
-    where: API_LOGS,
+    group: "Traffic",
+    where: NO_HEALTH,
     or: [],
-    says: "Requests by client address, and how many distinct clients there were.",
+    says: "Requests by client IP and distinct client count.",
     stats: {
       by: ["attr.client_ip"],
       agg: ["count"],
@@ -150,13 +111,23 @@ const PRESETS: Preset[] = [
     figure: { agg: "count_distinct:attr.client_ip", testid: "distinct-clients", show: (v) => `${many(v, "distinct client")}` },
   },
   {
-    id: "frontend-p95",
-    title: "Frontend p95",
-    group: "Traffic and location",
-    where: ["service=orchard-frontend", "attr.event_name=frontend_access"],
+    id: "countries",
+    title: "Countries",
+    group: "Traffic",
+    where: [...NO_HEALTH, `${COUNTRY}?`],
     or: [],
-    says: "The 95th percentile of the frontend's request time, as VictoriaLogs gives it: a value of the field, never one between two.",
-    figure: { agg: "quantile:attr.request_time:0.95", testid: "frontend-p95", show: (v) => `p95 ${v.toFixed(3)} s` },
+    says: "Top client locations by request count.",
+    stats: {
+      by: [COUNTRY, "attr.geo.city_name"],
+      agg: ["count"],
+      sort: "count:desc",
+      limit: 500,
+      columns: [
+        { key: COUNTRY, title: "Country" },
+        { key: "attr.geo.city_name", title: "City" },
+        { key: "count", title: "Requests", num: true, show: count },
+      ],
+    },
   },
 ];
 
@@ -362,8 +333,8 @@ export function Logs({ frame, part, filters, preset, open }: Props) {
 
   return (
     <section className="logs" aria-label="Log lines">
-      <Presets current={p} />
-      <FilterBar a={a} frame={frame} part={part} filters={filters} traffic={p?.group === "Traffic and location"} />
+      <Presets current={p} filters={filters} />
+      <FilterBar a={a} frame={frame} part={part} filters={filters} presetActive={p !== null} traffic={p?.group === "Traffic"} />
       {p && <PresetPanel preset={p} a={a} frame={frame} filters={filters} />}
       <div className="lines-head">
         <h2>Lines{p ? ` of “${p.title}”` : ""}</h2>
@@ -523,24 +494,71 @@ export function Logs({ frame, part, filters, preset, open }: Props) {
   );
 }
 
-function Presets({ current }: { current: Preset | null }) {
+const STATUS_QUICK: { id: string; label: string; conds: string[]; tone?: "ok" | "warn" | "err" }[] = [
+  { id: "2xx", label: "2xx", conds: ["attr.status_code>=200", "attr.status_code<300"], tone: "ok" },
+  { id: "4xx", label: "4xx", conds: ["attr.status_code>=400", "attr.status_code<500"], tone: "warn" },
+  { id: "404", label: "404", conds: ["attr.status_code=404"], tone: "warn" },
+  { id: "5xx", label: "5xx", conds: ["attr.status_code>=500"], tone: "err" },
+  { id: "nohealth", label: "Hide healthchecks", conds: NO_HEALTH },
+];
+
+const isStatusCond = (c: string) => c.startsWith("attr.status_code");
+
+function Presets({ current, filters }: { current: Preset | null; filters: Filters }) {
+  const hasQuick = (conds: string[]) => conds.every((c) => filters.where.includes(c));
+  const toggleQuick = (q: (typeof STATUS_QUICK)[number]) => {
+    const active = hasQuick(q.conds);
+    let nextWhere = filters.where.filter((c) => !q.conds.includes(c));
+    if (!active && q.id !== "nohealth") {
+      nextWhere = nextWhere.filter((c) => !isStatusCond(c));
+    }
+    if (!active) nextWhere = [...nextWhere, ...q.conds];
+    setFilters({ ...filters, where: nextWhere });
+  };
+
   return (
-    <div className="presets" role="group" aria-label="Saved log queries">
-      {(["Application logs", "Traffic and location"] as const).map((d) => (
+    <div className="presets" role="group" aria-label="Quick filters and saved queries">
+      <span className="preset-group">
+        <span className="quiet">Quick:</span>
+        {STATUS_QUICK.map((q) => {
+          const active = hasQuick(q.conds);
+          return (
+            <button
+              key={q.id}
+              type="button"
+              className={q.tone ? `quick-${q.tone}` : undefined}
+              aria-pressed={active}
+              title={active ? `Click to remove ${q.label} filter` : `Filter by ${q.label}`}
+              onClick={() => toggleQuick(q)}
+            >
+              {q.label}
+            </button>
+          );
+        })}
+      </span>
+      {(["Quick queries", "Traffic"] as const).map((d) => (
         <span key={d} className="preset-group">
           <span className="quiet">{d}:</span>
-          {PRESETS.filter((x) => x.group === d).map((x) => (
-            <button key={x.id} type="button" aria-pressed={current?.id === x.id} onClick={() => setChoice({ preset: x.id, open: "" }, { where: x.where, or: x.or, text: "" })}>
-              {x.title}
-            </button>
-          ))}
+          {PRESETS.filter((x) => x.group === d).map((x) => {
+            const isActive = current?.id === x.id;
+            return (
+              <button
+                key={x.id}
+                type="button"
+                aria-pressed={isActive}
+                title={isActive ? "Click to turn off preset and reset filters" : x.says}
+                onClick={() =>
+                  isActive
+                    ? setChoice({ preset: "", open: "" }, { where: [], or: [], text: "" })
+                    : setChoice({ preset: x.id, open: "" }, { where: x.where, or: x.or, text: "" })
+                }
+              >
+                {x.title}
+              </button>
+            );
+          })}
         </span>
       ))}
-      {current && (
-        <button type="button" className="link" onClick={() => setChoice({ preset: "" })}>
-          Close the preset
-        </button>
-      )}
     </div>
   );
 }
@@ -556,11 +574,17 @@ function chosen(filters: Filters, field: string): string {
   return c ? c.slice(field.length + 1) : "";
 }
 
-function FilterBar({ a, frame, part, filters, traffic }: { a: Asking; frame: ExploreFrame; part: string | null; filters: Filters; traffic: boolean }) {
+function FilterBar({ a, frame, part, filters, presetActive, traffic }: { a: Asking; frame: ExploreFrame; part: string | null; filters: Filters; presetActive: boolean; traffic: boolean }) {
   const [text, setText] = useState(filters.text);
   const [condition, setCondition] = useState("");
   const [either, setEither] = useState(false);
   useEffect(() => setText(filters.text), [filters.text]);
+  const hasAny = presetActive || filters.where.length > 0 || filters.or.length > 0 || filters.text.length > 0;
+  const clearAll = () => {
+    setText("");
+    setCondition("");
+    setChoice({ preset: "", open: "" }, { where: [], or: [], text: "" });
+  };
   // The services and events seen in the range: one question, its two parts asked in turn.
   const asked = useQuestion<{ services: ValuesAnswer; events: ValuesAnswer }, Asking>(
     async (signal) => {
@@ -600,7 +624,16 @@ function FilterBar({ a, frame, part, filters, traffic }: { a: Asking; frame: Exp
         onSubmit={(e) => {
           e.preventDefault();
           const c = condition.trim();
-          setFilters({ text: text.trim(), where: c && !either ? [...filters.where, c] : filters.where, or: c && either ? [...filters.or, c] : filters.or });
+          const rawText = text.trim();
+          // Typing a bare 3-digit HTTP status code (e.g. "404" or "502") filters attr.status_code directly.
+          if (/^[1-5]\d\d$/.test(rawText) && !c) {
+            const statusCond = `attr.status_code=${rawText}`;
+            const nextWhere = filters.where.filter((x) => !isStatusCond(x));
+            setFilters({ ...filters, text: "", where: [...nextWhere, statusCond] });
+            setText("");
+            return;
+          }
+          setFilters({ text: rawText, where: c && !either ? [...filters.where, c] : filters.where, or: c && either ? [...filters.or, c] : filters.or });
           setCondition("");
         }}
       >
@@ -608,20 +641,33 @@ function FilterBar({ a, frame, part, filters, traffic }: { a: Asking; frame: Exp
         {select("Service", "service", choices.answer?.services)}
         {select("Event", "attr.event_name", choices.answer?.events)}
         <label>
-          Text in the line <input type="text" value={text} onChange={(e) => setText(e.target.value)} />
+          Search <input type="text" placeholder="Text, route, or status (e.g. 404)" value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         <label>
-          Condition <input type="text" value={condition} placeholder="attr.route=/api" onChange={(e) => setCondition(e.target.value)} />
+          Condition <input type="text" value={condition} placeholder="attr.status_code=404" onChange={(e) => setCondition(e.target.value)} />
         </label>
         <label>
-          <input type="checkbox" checked={either} onChange={(e) => setEither(e.target.checked)} /> one of these is enough
+          <input type="checkbox" checked={either} onChange={(e) => setEither(e.target.checked)} /> OR
         </label>
         <button type="submit">Apply</button>
+        {hasAny && (
+          <button type="button" className="clear-filters-btn" onClick={clearAll}>
+            Clear all
+          </button>
+        )}
       </form>
       {traffic && <Selectors a={a} frame={frame} filters={filters} />}
       {choices.problem && <p className="quiet">The services and events could not be listed: {choices.problem}</p>}
-      {(filters.where.length > 0 || filters.or.length > 0) && (
-        <ul className="chips" aria-label="Chips: the conditions asked">
+      {(filters.where.length > 0 || filters.or.length > 0 || filters.text.length > 0) && (
+        <ul className="chips" aria-label="Active filters">
+          {filters.text && (
+            <li key="text">
+              text: &ldquo;{filters.text}&rdquo;{" "}
+              <button type="button" aria-label="Remove search text" onClick={() => setFilters({ ...filters, text: "" })}>
+                ×
+              </button>
+            </li>
+          )}
           {filters.where.map((c, i) => (
             <li key={`w${i}`}>
               {c}{" "}

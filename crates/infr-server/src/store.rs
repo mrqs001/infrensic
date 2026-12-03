@@ -933,6 +933,36 @@ pub trait Store: Send + Sync + 'static {
     fn read(&self, tenant: &str, up_to_k: Option<u64>) -> impl Future<Output = Result<Vec<Stored>, StoreError>> + Send {
         async move { Ok(self.read_lines(tenant, up_to_k).await?.into_iter().map(|row| row.stored).collect()) }
     }
+
+    /// Storage engine health, active table/rollup sizes, and published record watermark.
+    fn storage_stats(&self, tenant: &str) -> impl Future<Output = Result<StorageStats, StoreError>> + Send {
+        async move {
+            let published_k = self.published(tenant).await?;
+            Ok(StorageStats { engine: "memory".into(), published_k, memory_bytes: None, memory_limit_bytes: None, tables: Vec::new(), rollups_active: false })
+        }
+    }
+}
+
+/// Row count and disk usage for one active storage table or materialized rollup.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct StorageTableStat {
+    pub name: String,
+    pub role: String,
+    pub rows: u64,
+    pub bytes_on_disk: u64,
+    pub bytes_uncompressed: u64,
+    pub parts: u64,
+}
+
+/// Live storage telemetry returned by `GET /v1/storage/stats`.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct StorageStats {
+    pub engine: String,
+    pub published_k: u64,
+    pub memory_bytes: Option<u64>,
+    pub memory_limit_bytes: Option<u64>,
+    pub tables: Vec<StorageTableStat>,
+    pub rollups_active: bool,
 }
 
 /// Each record once, at its earliest position, in order of position.

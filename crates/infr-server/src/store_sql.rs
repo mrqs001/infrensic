@@ -3192,6 +3192,73 @@ impl Store for SqlStore {
         }
         Ok(earliest(rows))
     }
+
+    async fn storage_stats(&self, tenant: &str) -> Result<crate::store::StorageStats, StoreError> {
+        #[derive(serde::Deserialize)]
+        struct PartRow {
+            table: String,
+            rows: String,
+            disk: String,
+            raw: String,
+            parts: String,
+        }
+        #[derive(serde::Deserialize)]
+        struct MemRow {
+            mem: Option<String>,
+            lim: Option<String>,
+        }
+        let parts_sql = "SELECT table, toString(sum(rows)) AS rows, toString(sum(bytes_on_disk)) AS disk, toString(sum(data_uncompressed_bytes)) AS raw, toString(count()) AS parts FROM system.parts WHERE active AND database = currentDatabase() GROUP BY table ORDER BY sum(bytes_on_disk) DESC FORMAT JSONEachRow";
+        let mem_sql = "SELECT toString((SELECT value FROM system.metrics WHERE metric = 'MemoryTracking' LIMIT 1)) AS mem, (SELECT value FROM system.server_settings WHERE name = 'max_server_memory_usage' LIMIT 1) AS lim FORMAT JSONEachRow";
+        let (pub_res, parts_res, mem_res) = tokio::join!(
+            self.published(tenant),
+            self.clickhouse_with(parts_sql, None, &[]),
+            self.clickhouse_with(mem_sql, None, &[]),
+        );
+        let published_k = pub_res?;
+        let mut tables = Vec::new();
+        if let Ok(text) = parts_res {
+            for line in text.lines().filter(|l| !l.is_empty()) {
+                if let Ok(r) = serde_json::from_str::<PartRow>(line) {
+                    let role = match r.table.as_str() {
+                        "app_points" => "Raw OTLP metrics",
+                        "app_points_5m" => "5m metrics rollup",
+                        "metric_samples" => "Raw host & cgroup samples",
+                        "metric_samples_5m" => "5m samples rollup",
+                        "app_logs" => "Application logs",
+                        "app_spans" => "Distributed traces",
+                        "infrensic_records" => "Topology & scan records",
+                        _ => "Storage table",
+                    };
+                    tables.push(crate::store::StorageTableStat {
+                        name: r.table,
+                        role: role.into(),
+                        rows: r.rows.parse().unwrap_or(0),
+                        bytes_on_disk: r.disk.parse().unwrap_or(0),
+                        bytes_uncompressed: r.raw.parse().unwrap_or(0),
+                        parts: r.parts.parse().unwrap_or(0),
+                    });
+                }
+            }
+        }
+        let (mut memory_bytes, mut memory_limit_bytes) = (None, None);
+        if let Ok(text) = mem_res
+            && let Some(line) = text.lines().find(|l| !l.is_empty())
+            && let Ok(m) = serde_json::from_str::<MemRow>(line)
+        {
+            memory_bytes = m.mem.and_then(|s| s.parse::<u64>().ok()).filter(|&v| v > 0);
+            memory_limit_bytes = m.lim.and_then(|s| s.parse::<u64>().ok()).filter(|&v| v > 0);
+        }
+        let rollups_active = self.has_points_5m.load(std::sync::atomic::Ordering::Relaxed)
+            && self.has_samples_5m.load(std::sync::atomic::Ordering::Relaxed);
+        Ok(crate::store::StorageStats {
+            engine: "clickhouse".into(),
+            published_k,
+            memory_bytes,
+            memory_limit_bytes,
+            tables,
+            rollups_active,
+        })
+    }
 }
 
 impl SqlStore {

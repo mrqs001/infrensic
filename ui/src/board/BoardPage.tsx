@@ -25,9 +25,10 @@ import { keysOf, sameTree, setAt, viewOf, writeTree, type Tree } from "../dash/l
 import { NO_TOKEN, UNREACHABLE, currentVersion, readText, useOpening, type Opened } from "../dash/opening";
 import { registry, type PanelType } from "../dash/registry";
 import { Asker, AskerContext } from "../dash/snapshots";
+import { AppRail } from "../shell/AppRail";
 import { typing } from "../shell/Search";
-import { RangePicker, RefreshPicker } from "../shell/TopBar";
-import { MAX_RANGE, defaultRange, destination, entryId, entryVisit, follow, getPlace, guardLeaving, leaveForExplore, openVersion, pause, settleBoard, stepV, writePlace, zoomOut, type Place } from "../state";
+import { LiveControl, RangePicker } from "../shell/TopBar";
+import { MAX_RANGE, defaultRange, destination, entryId, entryVisit, getPlace, guardLeaving, leaveForExplore, openVersion, settleBoard, stepV, writePlace, zoomOut, type Place } from "../state";
 import { clock, showTime } from "../time";
 import type { ProjectsAnswer, VersionsAnswer } from "../types";
 import { AddPanel, type Place as AddPlace } from "./AddPanel";
@@ -752,7 +753,7 @@ function useEditing(shown: Opened | null, frame: BoardFrame | null, projectName:
   return { apply, say, begin, draft, origin: made, editing, chosen, setChosen, adding, setAdding, saving, said, names, newest, chosenIndex, unsaved, offered, editButton, plusButton, actions, toggleEdit, plus, add, duplicate, place, remove, moved, setValue, setIn, drafting, closeEditor, closeAdding, saveDraft, drop, page, provedOld };
 }
 
-export function BoardPage({ place }: { place: Place }) {
+export function BoardPage({ place, railExpanded = false, onToggleRail = () => {} }: { place: Place; railExpanded?: boolean; onToggleRail?: () => void }) {
   // A bare address: the first project by name.
   const first = useAnswer(place.project === null ? (signal) => get<ProjectsAnswer>("/v1/projects", { limit: 1 }, signal) : null, "the first project");
   const none = place.project === null && first.answer !== null && first.answer.projects.length === 0;
@@ -984,108 +985,108 @@ export function BoardPage({ place }: { place: Place }) {
     ) : null;
   const sheetOpen = sheet === "history" ? historyNode !== null : sheet === "json" && draft !== null;
 
+  const hasLiveRow = Boolean(draft || edits.said?.words || edits.offered);
+
   return (
-    <div className="board-page">
+    <div className={`app-shell${railExpanded ? " is-expanded" : ""}`}>
       <a className="skip" href="#main">
         Skip to the dashboard
       </a>
-      <header className="board-bar">
-        <div className="board-names">
-          <Switcher testId="project" title="Another project, or Explore" label={projectName ?? "Projects"}>
-            {(close) => <ProjectMenu current={projectName} close={close} />}
-          </Switcher>
-          {projectName !== null && (
-            <Switcher testId="dashboard" title="Another dashboard of this project" label={title ?? (opened && pending ? "Opening" : "Dashboards")}>
-              {(close) => (
-                <DashboardMenu
-                  project={projectName}
-                  current={shown?.slug ?? null}
-                  known={shown && title !== null ? { slug: shown.slug, title } : null}
-                  close={close}
-                  removable={removable}
-                  say={(words) => edits.say(words)}
-                />
-              )}
-            </Switcher>
-          )}
-          {/* One muted line: the version shown, then the time it is of. The project's version is in its title, and said to a screen reader. */}
-          {shown && controls && (
-            <span className="board-when">
-              <span className="board-version" data-testid="version" title={`Version ${version} of this dashboard, drawn with version ${controls.projectVersion} of the project ${controls.project}`}>
-                {`Version ${version}`}
-                {!controls.following && <span className="sr-only">{`, held, with version ${controls.projectVersion} of the project`}</span>}
-              </span>
-              <span aria-hidden="true">{" · "}</span>
-              <span className="board-basis" data-testid="basis" title={basisTitle(controls)}>
-                {basisOf(controls)}
-              </span>
+      <AppRail view="board" project={projectName} expanded={railExpanded} onToggle={onToggleRail} />
+      <div className="app-main board-page">
+        <header className="topbar board-bar">
+          <div className="tb-left board-names">
+            <span className="crumb-root">Dashboards</span>
+            <span className="crumb-sep" aria-hidden="true">
+              /
             </span>
-          )}
-        </div>
-        <div className="board-tools">
-          <BoardAlertPill />
-          <button ref={edits.plusButton} type="button" aria-expanded={edits.adding} disabled={!shown || shown.read.is !== "v1" || !editable} onClick={edits.plus}>
-            + Panel
-          </button>
-          <button ref={edits.editButton} type="button" aria-pressed={edits.editing} disabled={!shown || shown.read.is !== "v1" || !editable} onClick={edits.toggleEdit}>
-            Edit
-          </button>
-          <button ref={jsonButton} type="button" aria-pressed={sheet === "json"} disabled={!shown || shown.read.is !== "v1" || !editable} onClick={toggleJson}>
-            {"{ }"} JSON
-          </button>
-          <button ref={historyButton} type="button" aria-pressed={sheet === "history"} disabled={projectName === null || historySlug === null} onClick={toggleHistory}>
-            History
-          </button>
-        </div>
-        <div className="board-time">
-          <RangePicker time={place.bare && at ? at.time : place.time} frame={controls} />
-          <button type="button" className="follow" aria-pressed={place.time.following} disabled={!controls} onClick={() => (place.time.following ? controls && pause(controls) : follow())} title={place.time.following ? "Hold the page where it is" : "Follow the server's clock again"}>
-            Follow
-          </button>
-          <RefreshPicker following={place.time.following} />
-          <span className="shown-v" data-testid="shown-v" title={controls ? `V, the time every figure is read at: ${showTime(controls.v)}` : undefined}>
-            {controls && (
+            <Switcher testId="project" title="Switch project" label={projectName ?? "Projects"}>
+              {(close) => <ProjectMenu current={projectName} close={close} />}
+            </Switcher>
+            {projectName !== null && (
               <>
-                <abbr title="V, the time every figure on the page is read at">V</abbr>
-                {` ${clock(controls.v)}`}
+                <span className="crumb-sep" aria-hidden="true">
+                  /
+                </span>
+                <Switcher testId="dashboard" title="Switch dashboard" label={title ?? (opened && pending ? "Opening" : "Dashboards")}>
+                  {(close) => (
+                    <DashboardMenu
+                      project={projectName}
+                      current={shown?.slug ?? null}
+                      known={shown && title !== null ? { slug: shown.slug, title } : null}
+                      close={close}
+                      removable={removable}
+                      say={(words) => edits.say(words)}
+                    />
+                  )}
+                </Switcher>
               </>
             )}
-          </span>
-          <span className="shown-k" data-testid="shown-k" title="K, the place in the server's log that every answer on the page is read as of">
-            {controls && (
-              <>
-                <abbr title="K, the place in the server's log that every answer on the page is read as of">K</abbr>
-                {` ${controls.k.toLocaleString("en-US")}`}
-              </>
+            {shown && controls && (
+              <span className="board-when">
+                <span className="board-version" data-testid="version" title={`Version ${version} of this dashboard, drawn with version ${controls.projectVersion} of the project ${controls.project}`}>
+                  {`v${version}`}
+                  {!controls.following && <span className="sr-only">{`, held, with version ${controls.projectVersion} of the project`}</span>}
+                </span>
+                <span className="sr-only" data-testid="basis" title={basisTitle(controls)}>
+                  {basisOf(controls)}
+                </span>
+              </span>
             )}
-          </span>
-        </div>
-        {/* The draft and what was said of it, on one line of its own whose height never changes: Save offered, a check landed or a save said moves nothing under the bar. */}
-        <div className="board-live-row">
-          {/* A held version is saved over only while it is known to be the newest. */}
-          {edits.offered && editable && (
-            <button type="button" className="primary" onClick={() => void edits.saveDraft()}>
-              Save
-            </button>
-          )}
-          {draft && edits.unsaved && !edits.saving && (
-            <button type="button" className="quiet-button" onClick={edits.drop}>
-              Discard changes
-            </button>
-          )}
-          {draft && <span className="board-draft">{edits.saving ? "Saving" : edits.unsaved ? `Changes not saved, made from version ${draft.base}` : "Nothing to save"}</span>}
-          <p className="board-live" role="status" title={edits.said?.words || undefined}>
-            {edits.said?.words ?? ""}
-          </p>
-          <span className="board-live-actions" ref={edits.actions}>
-            {edits.said?.actions.map((a) => (
-              <button key={a.label} type="button" onClick={a.run}>
-                {a.label}
+          </div>
+          <div className="tb-right">
+            <div className="board-tools">
+              <BoardAlertPill />
+              <button ref={edits.editButton} type="button" className="tb-btn ghost" aria-pressed={edits.editing} disabled={!shown || shown.read.is !== "v1" || !editable} onClick={edits.toggleEdit}>
+                Edit
               </button>
-            ))}
-          </span>
-        </div>
-      </header>
+              <button ref={edits.plusButton} type="button" className="tb-btn ghost" aria-expanded={edits.adding} disabled={!shown || shown.read.is !== "v1" || !editable} onClick={edits.plus}>
+                + Panel
+              </button>
+              <button ref={jsonButton} type="button" className="tb-btn ghost" aria-pressed={sheet === "json"} disabled={!shown || shown.read.is !== "v1" || !editable} onClick={toggleJson}>
+                {"{ }"} JSON
+              </button>
+              <button ref={historyButton} type="button" className="tb-btn ghost" aria-pressed={sheet === "history"} disabled={projectName === null || historySlug === null} onClick={toggleHistory}>
+                History
+              </button>
+            </div>
+            <div className="board-time">
+              <RangePicker time={place.bare && at ? at.time : place.time} frame={controls} />
+              <LiveControl time={place.bare && at ? at.time : place.time} frame={controls} />
+              <span className="sr-only" data-testid="shown-v" title={controls ? `V, the time every figure is read at: ${showTime(controls.v)}` : undefined}>
+                {controls ? `V ${clock(controls.v)}` : ""}
+              </span>
+              <span className="sr-only" data-testid="shown-k" title="K, the place in the server's log that every answer on the page is read as of">
+                {controls ? `K ${controls.k.toLocaleString("en-US")}` : ""}
+              </span>
+            </div>
+          </div>
+        </header>
+        {hasLiveRow && (
+          <div className="board-live-row">
+            {edits.offered && editable && (
+              <button type="button" className="tb-btn primary" onClick={() => void edits.saveDraft()}>
+                Save
+              </button>
+            )}
+            {draft && edits.unsaved && !edits.saving && (
+              <button type="button" className="tb-btn ghost" onClick={edits.drop}>
+                Discard changes
+              </button>
+            )}
+            {draft && <span className="board-draft">{edits.saving ? "Saving" : edits.unsaved ? `Changes not saved, made from version ${draft.base}` : "Nothing to save"}</span>}
+            <p className="board-live" role="status" title={edits.said?.words || undefined}>
+              {edits.said?.words ?? ""}
+            </p>
+            <span className="board-live-actions" ref={edits.actions}>
+              {edits.said?.actions.map((a) => (
+                <button key={a.label} type="button" className="tb-btn" onClick={a.run}>
+                  {a.label}
+                </button>
+              ))}
+            </span>
+          </div>
+        )}
       <div className="board-said">
         {cut !== null && (
           <p className="board-note" role="status">
@@ -1167,6 +1168,7 @@ export function BoardPage({ place }: { place: Place }) {
           {generating}
         </p>
       )}
+      </div>
     </div>
   );
 }

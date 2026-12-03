@@ -5,6 +5,7 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "./theme.css";
 import "./styles.css";
+import "./shell/shell.css";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(

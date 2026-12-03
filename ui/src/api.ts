@@ -1,24 +1,47 @@
-// Talking to the server. The token comes in the address's fragment, once, from `infr-server
-// ui-link`. It is taken out of the address and out of history at once and kept in this
-// module's memory only, so a reload, a new tab or a copied address carries no token.
+// Talking to the server. The token can arrive once via `#token=...` (immediately stripped from
+// the URL/history so copied links never leak it) or via the sign-in screen, and is persisted in
+// localStorage so reloads, new tabs, and bookmarks stay signed in until Sign out.
 
 import { parse } from "lossless-json";
 import { big, readNumber } from "./numbers";
 
 export { big };
 
+const TOKEN_KEY = "infr.token";
 let token: string | null = null;
 const listeners = new Set<() => void>();
 
-/** Takes the token from the address, if it is there, and removes it. Returns whether the page has one. */
+function readStored(): string | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage.getItem(TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(value: string | null) {
+  try {
+    if (typeof window === "undefined") return;
+    if (value) window.localStorage.setItem(TOKEN_KEY, value);
+    else window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* ignore storage restrictions */
+  }
+}
+
+/** Takes the token from the address (if present) or restores the persisted session token. */
 export function takeToken(): boolean {
   const fragment = new URLSearchParams(window.location.hash.slice(1));
   const given = fragment.get("token");
   if (given) {
     token = given;
-    // The same entry, without the fragment: nothing in history keeps the token.
+    writeStored(given);
+    // Strip the fragment so copied addresses and browser history never hold the token.
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
     listeners.forEach((l) => l());
+  } else if (token === null) {
+    const saved = readStored();
+    if (saved) token = saved;
   }
   return token !== null;
 }
@@ -27,16 +50,28 @@ export function hasToken(): boolean {
   return token !== null;
 }
 
-/** A token given another way than the address: from a link pasted into the page. Never written to the address. */
+/** Saves a token from the sign-in screen (raw token or ui-link) and notifies listeners. */
 export function giveToken(given: string) {
   token = given;
+  writeStored(given);
   listeners.forEach((l) => l());
 }
 
-/** The token in a link ui-link printed, if it holds one. */
-export function tokenOf(link: string): string | null {
-  const hash = link.indexOf("#");
-  return hash < 0 ? null : new URLSearchParams(link.slice(hash + 1)).get("token");
+/** Signs out: clears the in-memory and persisted token. */
+export function clearToken() {
+  token = null;
+  writeStored(null);
+  listeners.forEach((l) => l());
+}
+
+/** Extracts a token from either a full `ui-link` URL (`...#token=...`) or a bare token string. */
+export function tokenOf(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const hash = trimmed.indexOf("#");
+  if (hash >= 0) return new URLSearchParams(trimmed.slice(hash + 1)).get("token");
+  if (/^[A-Za-z0-9._-]{8,256}$/.test(trimmed)) return trimmed;
+  return null;
 }
 
 // The link opened again in a tab that has the page: only the fragment changes, and the page does not start again.

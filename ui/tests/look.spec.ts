@@ -128,8 +128,13 @@ test("Explore views have no serious accessibility violations", async ({ page, co
   await serve(context, world().api);
   await open(page, "?view=hosts");
   await expect(page.locator(".strip .tile").first()).toBeVisible();
-  for (const view of ["Hosts", "Services", "Logs"]) {
-    if (view !== "Hosts") await page.getByRole("link", { name: view, exact: true }).click();
+  for (const [view, linkName] of [
+    ["Hosts", null],
+    ["Services", "Services"],
+    ["Logs", "Explore"],
+    ["Data & Storage", "Data & Storage"],
+  ] as const) {
+    if (linkName) await page.getByRole("link", { name: linkName, exact: true }).click();
     await expect(page.locator("main")).not.toBeEmpty();
     await expect(page.locator("main")).toHaveAttribute("aria-busy", "false");
     const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

@@ -148,6 +148,60 @@
   align-self: center;
 }
 
+.logs-parsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.logs-method {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--s1);
+}
+
+.logs-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--raised);
+  color: var(--ink-2);
+}
+
+.logs-status.is-ok {
+  background: rgba(62, 224, 196, 0.14);
+  color: var(--state-fine);
+}
+
+.logs-status.is-warn {
+  background: rgba(255, 184, 77, 0.16);
+  color: var(--state-slow);
+}
+
+.logs-status.is-err {
+  background: rgba(255, 92, 138, 0.16);
+  color: var(--state-failing);
+}
+
+.logs-route {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--ink);
+}
+
+.logs-msg {
+  color: var(--ink-2);
+}
+
+.logs-err {
+  color: var(--state-failing);
+}
+
 .logs-line[data-tone="error"] {
   box-shadow: inset 2px 0 0 var(--state-failing);
 }

@@ -51,7 +51,7 @@ export const EXTRA_PRESETS: { label: string; length: bigint }[] = [
   { label: "14 d", length: 14n * 24n * HOUR },
 ];
 
-export type View = "board" | "services" | "logs" | "traces" | "platform" | "map" | "ports" | "hosts";
+export type View = "board" | "services" | "logs" | "traces" | "platform" | "map" | "ports" | "hosts" | "storage";
 /** Explore's views, each of the place's scope: a project, everything, or what no project claims. */
 export const VIEWS: { id: Exclude<View, "board">; label: string }[] = [
   { id: "services", label: "Services" },
@@ -61,6 +61,7 @@ export const VIEWS: { id: Exclude<View, "board">; label: string }[] = [
   { id: "map", label: "Map" },
   { id: "ports", label: "Ports" },
   { id: "hosts", label: "Hosts" },
+  { id: "storage", label: "Data & Storage" },
 ];
 // The page lands on a board: the first project's landing, when the address names none.
 export const DEFAULT_VIEW: View = "board";

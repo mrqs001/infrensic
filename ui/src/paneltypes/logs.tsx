@@ -188,6 +188,51 @@ const lines = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "line" : 
 /** The key a pair shows: an attribute's own name; any other field as a query names it. */
 const keyOf = (field: string) => (field.startsWith("attr.") ? field.slice(5) : field);
 
+interface ParsedDrawerBody {
+  method?: string;
+  route?: string;
+  status?: string;
+  text?: string;
+  error?: string;
+}
+
+/** Extracts a concise human-readable summary from JSON-encoded structured log bodies so drawer rows never show raw `{"timestamp":...` blobs. */
+function parseDrawerBody(body: string): ParsedDrawerBody | null {
+  const trimmed = body.trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
+  try {
+    const raw = JSON.parse(trimmed);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    const pick = (keys: string[]) => {
+      for (const k of keys) {
+        const v = obj[k];
+        if (v !== undefined && v !== null && v !== "" && typeof v !== "object") return String(v);
+      }
+      return undefined;
+    };
+    const method = pick(["method", "http_method"]);
+    const route = pick(["route", "path", "url"]);
+    const status = pick(["status_code", "status"]);
+    const error = pick(["error", "err"]);
+    const textVal = pick(["message", "msg", "event_name"]);
+    if (!method && !route && !status && !error && !textVal) return null;
+    return { method, route, status, text: textVal, error };
+  } catch {
+    return null;
+  }
+}
+
+function lineMatches(l: Line, query: string): boolean {
+  const q = query.toLowerCase();
+  if (l.body.toLowerCase().includes(q)) return true;
+  if (l.service.toLowerCase().includes(q) || l.severity.toLowerCase().includes(q)) return true;
+  for (const v of l.fields.values()) {
+    if (v.toLowerCase().includes(q)) return true;
+  }
+  return false;
+}
+
 function detailOf(line: Line): [string, string][] {
   return [...line.fields].map(([k, v]) => [k, (k === "time_ns" || k === "observed_ns") && /^\d{1,20}$/.test(v) ? showTime(BigInt(v)) : v]);
 }
@@ -210,8 +255,7 @@ function Logs({ snapshot, options: given, open, drew }: RenderProps) {
   const acts = useContext(ActsFor);
 
   const held = "why" in read ? [] : read.lines;
-  // As the server finds text: in the body, by its case.
-  const shown = useMemo(() => (searched === "" ? held : held.filter((l) => l.body.includes(searched))), [held, searched]);
+  const shown = useMemo(() => (searched === "" ? held : held.filter((l) => lineMatches(l, searched))), [held, searched]);
   const count = searched === "" ? `${lines(held.length)} held` : `${shown.length.toLocaleString("en-US")} of the ${lines(held.length)} held match`;
 
   const notes = useMemo(() => {
@@ -310,7 +354,25 @@ function Logs({ snapshot, options: given, open, drew }: RenderProps) {
                 {l.service || "–"}
               </span>
               <span className="logs-body" title={l.body.length > 80 ? l.body : undefined}>
-                {l.body}
+                {(() => {
+                  const p = parseDrawerBody(l.body);
+                  if (!p) return l.body;
+                  const showRoute = p.route && !o.fields.some((f) => f === "attr.route" || f === "route");
+                  const statusNum = p.status ? Number(p.status) : NaN;
+                  const statusCls = statusNum >= 500 ? " is-err" : statusNum >= 400 ? " is-warn" : statusNum >= 200 ? " is-ok" : "";
+                  return (
+                    <span className="logs-parsed">
+                      {p.method && <span className="logs-method">{p.method}</span>}
+                      {p.status && <span className={`logs-status${statusCls}`}>{p.status}</span>}
+                      {showRoute && <span className="logs-route">{p.route}</span>}
+                      {p.error && <span className="logs-err">{p.error}</span>}
+                      {!p.error && p.text && (!p.method || (p.text !== "http_request_completed" && p.text !== "frontend_access")) && (
+                        <span className="logs-msg">{p.text}</span>
+                      )}
+                      {!p.error && !showRoute && (!p.text || p.text === "http_request_completed" || p.text === "frontend_access") && !p.method && !p.status && l.body}
+                    </span>
+                  );
+                })()}
               </span>
               {o.fields.map((f) => {
                 const v = l.fields.get(f);

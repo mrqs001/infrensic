@@ -161,7 +161,7 @@ infr dashboard verify orchard overview
 
 Doctor prints the sender and the last server receive time for each signal. Send a known request first if the app has been idle for five minutes. Discover names the sources and the parts they belong to. Generate writes the landing from those sources. A hand-edited landing stays yours. Verify reads the panels and gives their values. Compare a count over the same window and routes with your app's own count.
 
-Open `http://127.0.0.1:7480/?view=board&project=orchard&dash=overview` and choose the login file from the receipt. From a workstation, forward the port with `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:7480:127.0.0.1:7480 HOST`. Copy the owner's `~/.config/infrensic/console.token` over authenticated SSH to a private 0600 file on that workstation. The API and databases stay on the server's loopback.
+Open `http://127.0.0.1:7480/?view=board&project=orchard&dash=overview` and sign in by pasting the token or choosing the login file from the receipt (or open the URL printed by `infr-server ui-link`). The browser strips `#token=` from the address bar and keeps the session in local storage across reloads and new tabs until you click **Sign out**. From a workstation, forward the port with `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:7480:127.0.0.1:7480 HOST`. Copy the owner's `~/.config/infrensic/console.token` over authenticated SSH to a private 0600 file on that workstation. The API and databases stay on the server's loopback.
 
 ## Observe a second host
 

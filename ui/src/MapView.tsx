@@ -11,7 +11,8 @@
 
 import { ReactFlowProvider } from "@xyflow/react";
 import { useMemo } from "react";
-import type { Graph, GraphAnswer, ProducerFacts, WorkloadKey } from "./types";
+import type { Edge, Graph, GraphAnswer, ProducerFacts, WorkloadKey } from "./types";
+import { keyId, named } from "./parties";
 import { projectOf, type Scope } from "./scope";
 import { build } from "./map/model";
 import { MapFlow } from "./map/MapFlow";
@@ -24,16 +25,36 @@ interface Props {
   lookbackS: number;
   producers: ProducerFacts[];
   showNodeAgent: boolean;
+  appOnly?: boolean;
   selected: WorkloadKey | null;
   onSelect: (key: WorkloadKey) => void;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-export function MapView({ scope, mapAnswer, graph, lookbackS, producers, showNodeAgent, selected, onSelect }: Props) {
+function isAppWorkload(k: WorkloadKey): boolean {
+  if (k.kind === "Unit" || k.kind === "Unidentified") return false;
+  if (k.kind === "K8s" && (k.namespace === "kube-system" || k.namespace === "kube-public")) return false;
+  return true;
+}
+
+function filterAppGraph(graph: Graph): Graph {
+  const kept = graph.workloads.filter((w) => isAppWorkload(w.key));
+  if (kept.length === 0) return graph;
+  const keptIds = new Set(kept.map((w) => keyId(w.key)));
+  const edgeKept = (e: Edge) => {
+    const clients = named(e.client);
+    const servers = named(e.server);
+    return clients.length > 0 && servers.length > 0 && clients.every((k) => keptIds.has(keyId(k))) && servers.every((k) => keptIds.has(keyId(k)));
+  };
+  return { ...graph, workloads: kept, edges: graph.edges.filter(edgeKept) };
+}
+
+export function MapView({ scope, mapAnswer, graph, lookbackS, producers, showNodeAgent, appOnly = false, selected, onSelect }: Props) {
   const project = projectOf(scope);
   const cut = scope !== "everything";
-  const model = useMemo(() => build({ graph, producers, showNodeAgent, cut }), [graph, producers, showNodeAgent, cut]);
+  const effectiveGraph = useMemo(() => (appOnly && scope === "everything" ? filterAppGraph(graph) : graph), [appOnly, scope, graph]);
+  const model = useMemo(() => build({ graph: effectiveGraph, producers, showNodeAgent, cut }), [effectiveGraph, producers, showNodeAgent, cut]);
   const owner = placesOwner(scope);
   const space = placesSpace(scope);
   const minutes = Math.round(lookbackS / 60);

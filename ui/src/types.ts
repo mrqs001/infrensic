@@ -529,3 +529,26 @@ export interface PartState {
   /** Whether its hosts could see its connections: null when all could. */
   edges: "not seen" | "partly seen" | null;
 }
+
+export interface StorageTableStat {
+  name: string;
+  role: string;
+  rows: number | bigint;
+  bytes_on_disk: number | bigint;
+  bytes_uncompressed: number | bigint;
+  parts: number | bigint;
+}
+
+export interface StorageStatsAnswer {
+  engine: string;
+  published_k: number | bigint;
+  memory_bytes: number | bigint | null;
+  memory_limit_bytes: number | bigint | null;
+  tables: StorageTableStat[];
+  rollups_active: boolean;
+}
+
+export interface EnrichersAnswer {
+  geo: { database?: string; credit?: string; rows?: Record<string, number> } | null;
+  user_agent: { parser?: string; version?: string; rows?: Record<string, number> };
+}

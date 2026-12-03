@@ -125,6 +125,7 @@ pub fn router_with<S: Store + Registry>(store: Arc<S>, tenant: String, token: St
         .route("/v1/check/dashboard", post(check_dashboard::<S>))
         .route("/v1/check/project", post(check_project::<S>))
         .route("/v1/enrichers", get(enrichers::<S>))
+        .route("/v1/storage/stats", get(storage_stats::<S>))
         .merge(crate::api_projects::routes::<S>())
         .merge(crate::api_generate::routes::<S>())
         .merge(crate::map_places::routes::<S>())
@@ -151,6 +152,20 @@ async fn enrichers<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers:
     }
     about["user_agent"]["rows"] = counts.rows(crate::projects::EnricherKind::UserAgent);
     Json(about).into_response()
+}
+
+/// Live storage statistics: active ClickHouse tables, 5m rollups, disk usage, memory usage, and published K.
+async fn storage_stats<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
+    if !allowed(&headers, &api) {
+        return refuse(StatusCode::UNAUTHORIZED, NO_TOKEN);
+    }
+    if let Err(r) = of_no_project(&raw) {
+        return r;
+    }
+    match api.store.storage_stats(&api.tenant).await {
+        Ok(stats) => Json(stats).into_response(),
+        Err(e) => not_now(e),
+    }
 }
 
 pub(crate) const NO_TOKEN: &str = "the API answers only with its token, in a header `Authorization: Bearer TOKEN`";

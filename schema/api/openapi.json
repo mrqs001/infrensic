@@ -2244,6 +2244,50 @@
         "x-token-scope": "read"
       }
     },
+    "/v1/storage/stats": {
+      "get": {
+        "operationId": "storage_stats",
+        "tags": ["schemas and checks"],
+        "summary": "Storage engine and table statistics",
+        "description": "Active storage tables, materialized 5-minute rollups, row counts, disk footprint, compression, memory usage, and published record watermark.",
+        "x-moment": "Now: everything stored.",
+        "x-scope": "The whole server.",
+        "parameters": [
+          {"name": "project", "in": "query", "description": "Refused, never ignored: this route answers the same for every project, part and what no project claims, so project is refused in words: \"this route answers the same for every project: ask it without project\".", "schema": {"type": "string"}, "example": "orchard"},
+          {"name": "project_version", "in": "query", "description": "Refused, never ignored: this route answers the same for every project, part and what no project claims, so project_version is refused in words: \"this route answers the same for every project: ask it without project_version\".", "schema": {"type": "integer", "minimum": 1}, "example": 1},
+          {"name": "part", "in": "query", "description": "Refused, never ignored: this route answers the same for every project, part and what no project claims, so part is refused in words: \"this route answers the same for every project: ask it without part\".", "schema": {"type": "string"}, "example": "backend"},
+          {"name": "unclaimed", "in": "query", "description": "Refused, never ignored: this route answers the same for every project, part and what no project claims, so unclaimed is refused in words: \"this route answers the same for every project: ask it without unclaimed\".", "schema": {"type": "string", "enum": ["yes", "no"]}, "example": "yes"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Storage statistics.",
+            "content": {
+              "application/json": {
+                "schema": {"type": "object", "required": ["engine", "published_k", "tables", "rollups_active"]},
+                "example": {
+                  "engine": "clickhouse",
+                  "published_k": 5241239,
+                  "memory_bytes": 253755392,
+                  "memory_limit_bytes": 1932735283,
+                  "rollups_active": true,
+                  "tables": [
+                    {"name": "app_points", "role": "Raw OTLP metrics", "rows": 52500000, "bytes_on_disk": 479723520, "bytes_uncompressed": 3740000000, "parts": 24}
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Project, project_version, part or unclaimed given: \"this route answers the same for every project: ask it without project\", naming the first of them.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Refusal"}, "example": {"error": "this route answers the same for every project: ask it without project"}}}
+          },
+          "401": {"$ref": "#/components/responses/NoToken"},
+          "503": {"$ref": "#/components/responses/NotNow"}
+        },
+        "x-example": {"request": "GET /v1/storage/stats", "status": 200},
+        "x-token-scope": "read"
+      }
+    },
     "/v1/graph": {
       "get": {
         "operationId": "graph",

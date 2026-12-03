@@ -583,6 +583,7 @@ test("one question wanted twice is asked once, and outlives one of its panels", 
   expect(world.asked.filter(data)).toHaveLength(1);
   // A new range: one question again, for both, held in flight.
   hold = true;
+  await page.getByTestId("shown-range").click();
   await page.getByRole("group", { name: "Range" }).getByRole("button", { name: "15 min" }).click();
   await expect.poll(() => world.asked.filter(data).length).toBe(2);
   // While it flies, a refresh brings a version without b, at the same K.
@@ -737,7 +738,7 @@ test("a following page shows a version saved elsewhere", async ({ page, context 
   expect(v).toBe(2n);
   await page.clock.runFor(30_000);
   await expect(page.locator(".board")).toHaveAttribute("aria-label", "After");
-  await expect(page.getByTestId("version")).toHaveText("Version 2");
+  await expect(page.getByTestId("version")).toHaveText("v2");
   const at = world.head("standin", "overview").at_ns;
   const hhmmss = new Date(Number(at / 1_000_000n)).toISOString().slice(11, 19);
   await expect(page.getByRole("status").filter({ hasText: "saved by" })).toHaveText(`Version 2 was saved by editor-b at ${hhmmss}.`);

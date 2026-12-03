@@ -188,6 +188,12 @@ main.view-map .map-body {
   outline-offset: 2px;
 }
 
+main.view-map.with-panel .map-stage {
+  height: calc(100vh - 180px);
+  max-height: calc(100vh - 180px);
+  flex: 0 0 auto;
+}
+
 .map-defs {
   position: absolute;
   width: 0;

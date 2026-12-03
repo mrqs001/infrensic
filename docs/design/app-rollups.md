@@ -64,3 +64,10 @@ For `histogram_quantile(q, sum by (le) (rate(x_bucket[w])))`:
 - **Precision:** points are stored in nanoseconds and rolled up in milliseconds, as Victoria does. Of two points in one millisecond, the last is kept, as Victoria keeps it.
 - **Deltas:** a delta stream becomes a running sum that starts from zero at its first delta's start time, so a lone delta counts in full. Delta histograms get a running sum per bucket. Victoria converts deltas to cumulative at ingest when told to.
 - **Instant queries:** a question with `from = to` is evaluated as Victoria evaluates an instant query, with the step as the previous point's tolerance.
+
+## 5-minute materialized rollups
+
+For multi-hour and multi-day ranges (up to 30 days), ClickHouse maintains 5-minute materialized rollups (`app_points_5m` for OTLP metrics and `metric_samples_5m` for host/cgroup samples) alongside the raw tables:
+
+- Queries spanning long windows read pre-aggregated 5-minute buckets over ClickHouse `RowBinary` while preserving counter-reset handling and stepped-rate evaluation across interior intervals.
+- `GET /v1/storage/stats` reports live row counts, compressed and uncompressed disk footprints, compression ratios, engine memory usage, published `K`, and whether the 5-minute rollup tables are active (`rollups_active`). These figures are rendered in the **Data & Storage** view.

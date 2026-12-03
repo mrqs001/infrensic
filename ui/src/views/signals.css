@@ -214,3 +214,35 @@
 .signals-scroll {
   overflow-x: auto;
 }
+
+.presets button.quick-warn[aria-pressed="true"] {
+  border-color: rgba(255, 184, 77, 0.55);
+  background: rgba(255, 184, 77, 0.16);
+  color: var(--state-slow);
+}
+
+.presets button.quick-err[aria-pressed="true"] {
+  border-color: rgba(255, 92, 138, 0.55);
+  background: rgba(255, 92, 138, 0.16);
+  color: var(--state-failing);
+}
+
+.presets button.quick-ok[aria-pressed="true"] {
+  border-color: rgba(62, 224, 196, 0.5);
+  background: rgba(62, 224, 196, 0.14);
+  color: var(--state-fine);
+}
+
+.clear-filters-btn {
+  border: 1px solid rgba(255, 92, 138, 0.4);
+  background: rgba(255, 92, 138, 0.1);
+  color: var(--ink);
+  border-radius: 5px;
+  padding: 0.25rem 0.6rem;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.clear-filters-btn:hover {
+  background: rgba(255, 92, 138, 0.2);
+}

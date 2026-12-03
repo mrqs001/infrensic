@@ -23,8 +23,9 @@ import { MapView } from "./MapView";
 import { keyId } from "./parties";
 import { ServicePanel } from "./ServicePanel";
 import { Band } from "./shell/Band";
-import { Nav } from "./shell/Nav";
+import { AppRail, useRailExpanded } from "./shell/AppRail";
 import { Search, typing, type Found } from "./shell/Search";
+import { SubNav } from "./shell/SubNav";
 import { TopBar } from "./shell/TopBar";
 import { hostParams, notAnswered, onMap, projectOf, registryKey, RereadRegistry, scopeKey, scopeOf, scopeParams, useQuestion, type ExploreFrame, type Scope } from "./scope";
 import { VIEWS, exploreFrame, getPlace, nothingKept, select, setMapOptions, setView, settleAddress, settleExplore, stepV, subscribe, zoomOut, zoomTo, type Place } from "./state";
@@ -36,6 +37,7 @@ import { Platform } from "./views/Platform";
 import { Traces } from "./views/Traces";
 import { Service } from "./views/Service";
 import { Services } from "./views/Services";
+import { Storage } from "./views/Storage";
 import { keptOf, ViewHeld, type Kept } from "./views/signals";
 
 takeToken();
@@ -43,51 +45,90 @@ settleAddress();
 
 export function App() {
   const [authed, setAuthed] = useState(hasToken());
-  // A link opened again in this tab brings its token by the fragment alone.
-  useEffect(() => onToken(() => setAuthed(true)), []);
+  const [railExpanded, toggleRail] = useRailExpanded();
+  // Sync auth state on hashchange, login, or sign-out.
+  useEffect(() => onToken(() => setAuthed(hasToken())), []);
   const place = useSyncExternalStore(subscribe, getPlace);
   if (!authed) return <NoToken />;
-  return place.view === "board" ? <BoardPage place={place} /> : <Page place={place} />;
+  return place.view === "board" ? (
+    <BoardPage place={place} railExpanded={railExpanded} onToggleRail={toggleRail} />
+  ) : (
+    <Page place={place} railExpanded={railExpanded} onToggleRail={toggleRail} />
+  );
 }
 
-/** Without a token: the page says how to get one, and takes the link pasted here, keeping this address's place. */
+/** Sleek centered sign-in card: accepts either a raw access token, a `ui-link` URL, or a token file. */
 function NoToken() {
-  const [link, setLink] = useState("");
+  const [input, setInput] = useState("");
   const [wrong, setWrong] = useState(false);
   const [fileError, setFileError] = useState(false);
   return (
-    <main className="no-token">
-      <h1>Infrensic</h1>
-      <p className="problem" role="alert">
-        Choose the console.token file listed on your install receipt. This page also opens from its link.
-      </p>
-      <label htmlFor="login-file">Login file</label>
-      <input id="login-file" type="file" onChange={async (event) => {
-        const file = event.currentTarget.files?.[0];
-        if (!file) return;
-        const value = file.size <= 256 ? await file.text().catch(() => "") : "";
-        if (/^[0-9a-f]{64}$/.test(value.trim())) giveToken(value.trim());
-        else setFileError(true);
-      }} />
-      {fileError && <p role="alert">Choose the named admin token file from your install receipt.</p>}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const token = tokenOf(link.trim());
-          if (token) giveToken(token);
-          else setWrong(true);
-        }}
-      >
-        <label htmlFor="link">The link infr-server ui-link printed</label>
-        <p className="quiet">Pasted here, it opens this same place: the range, V, K and view in this address.</p>
-        <input id="link" type="text" autoComplete="off" spellCheck={false} value={link} onChange={(e) => setLink(e.target.value)} aria-describedby={wrong ? "link-wrong" : undefined} />
-        <button type="submit">Open here</button>
-        {wrong && (
-          <p id="link-wrong" className="problem">
-            That link holds no token: it ends with #token= and the token.
+    <main className="auth-shell">
+      <div className="auth-card">
+        <div className="auth-head">
+          <span className="rail-mark" aria-hidden="true">
+            In
+          </span>
+          <div>
+            <h1>Infrensic</h1>
+            <p className="auth-sub">Sign in once — your session stays signed in across reloads and tabs.</p>
+          </div>
+        </div>
+        <form
+          className="auth-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const token = tokenOf(input);
+            if (token) giveToken(token);
+            else setWrong(true);
+          }}
+        >
+          <label htmlFor="auth-token">Access token or sign-in link</label>
+          <input
+            id="auth-token"
+            type="password"
+            autoComplete="current-password"
+            spellCheck={false}
+            placeholder="Paste token or http://…#token=…"
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setWrong(false);
+            }}
+            aria-describedby={wrong ? "auth-wrong" : undefined}
+          />
+          {wrong && (
+            <p id="auth-wrong" className="auth-err" role="alert">
+              Enter a valid access token or a link containing #token=…
+            </p>
+          )}
+          <button type="submit" className="tb-btn primary auth-submit">
+            Sign in
+          </button>
+        </form>
+        <div className="auth-divider">
+          <span>or</span>
+        </div>
+        <label className="auth-file">
+          <span>Load console.token file</span>
+          <input
+            id="login-file"
+            type="file"
+            onChange={async (event) => {
+              const file = event.currentTarget.files?.[0];
+              if (!file) return;
+              const value = file.size <= 256 ? await file.text().catch(() => "") : "";
+              if (/^[0-9a-f]{64}$/.test(value.trim())) giveToken(value.trim());
+              else setFileError(true);
+            }}
+          />
+        </label>
+        {fileError && (
+          <p className="auth-err" role="alert">
+            That file does not contain a valid 64-character token.
           </p>
         )}
-      </form>
+      </div>
     </main>
   );
 }
@@ -106,8 +147,9 @@ function sameScope(a: ExploreFrame | null, b: ExploreFrame): boolean {
   return a !== null && scopeKey(a.scope) === scopeKey(b.scope) && a.projectVersion === b.projectVersion;
 }
 
-function Page({ place }: { place: Place }) {
+function Page({ place, railExpanded, onToggleRail }: { place: Place; railExpanded: boolean; onToggleRail: () => void }) {
   const { time, lookbackS } = place;
+  const [showBand, setShowBand] = useState(false);
   const scope: Scope = useMemo(() => scopeOf(place), [place.project, place.projectVersion, place.unclaimed]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tick, setTick] = useState(0);
   const intervalMs = useRefreshMs();
@@ -275,50 +317,99 @@ function Page({ place }: { place: Place }) {
   // The map opens a service beside it; the Services view opens its page in place of the list.
   const withPanel = selected !== null && shown !== null && frame !== null && place.view === "map";
 
+  const viewLabel = place.view === "storage" ? "Overview" : (VIEWS.find((v) => v.id === place.view)?.label ?? place.view);
+  const hostsBadge = shown
+    ? hostIds.length === 0 && project !== null
+      ? `${project} names no host`
+      : `${hostIds.length} ${hostIds.length === 1 ? "host" : "hosts"}${project ? ` of ${project}` : ""}${missing ? `, ${missing} not covered` : ", all covered"}`
+    : undefined;
+  const bandNode = viewFrame ? (
+    <Band
+      frame={viewFrame}
+      answers={band.answer}
+      answersOf={band.of}
+      problem={band.problem}
+      end={end}
+      shown={shown ? { at: shown.at, k: shown.k } : null}
+      loading={loading}
+      interval={changed}
+      hosts={shown ? hostIds.length : null}
+    />
+  ) : null;
+
   return (
-    <div className="page">
+    <div className={`app-shell${railExpanded ? " is-expanded" : ""}`}>
       <a className="skip" href="#main">
         Skip to the view
       </a>
-      <TopBar time={time} frame={frame} hosts={shown ? { count: hostIds.length, missing } : null} search={<Search frame={shown?.frame ?? null} graph={shown?.graph.graph ?? null} problem={problem} producers={hosts} onChoose={choose} />} />
-      {viewFrame && <Band frame={viewFrame} answers={band.answer} answersOf={band.of} problem={band.problem} end={end} shown={shown ? { at: shown.at, k: shown.k } : null} loading={loading} interval={changed} hosts={shown ? hostIds.length : null} />}
-      <Nav view={place.view} scope={scope} said={{ version: frame?.projectVersion ?? null, projects: shown?.graph.projects ?? null }} />
-      <ChartGroup onZoom={onZoom}>
-        <main id="main" tabIndex={-1} className={`view view-${place.view}${withPanel ? " with-panel" : ""}`} aria-busy={loading} aria-label={VIEWS.find((v) => v.id === place.view)?.label}>
-          <div className="view-body">
-            {problem && (
-              <p className="problem" role="alert">
-                {problem}
-              </p>
-            )}
-            {/* With no project kept, the page opens on the map of everything, which says how to make one. */}
-            {place.view === "map" && nothingKept() && (
-              <p className="note" role="status">
-                <strong>No project is kept yet.</strong> Make one through the API: <code>PUT /v1/projects/NAME</code> with its document. Everything the server holds is in Explore.
-              </p>
-            )}
-            {nothingYet && (
-              <p className="note" role="status">
-                No agent has sent a scan yet: the hosts, the map and the ports fill in once one has.
-              </p>
-            )}
-            {nothingYet && <Roster />}
-            {held && (
-              <p className="quiet held" data-testid="snapshot-held">
-                {held}
-              </p>
-            )}
-            <ViewHeld.Provider value={setViewHeld}>
-              <RereadRegistry.Provider value={rereadRegistry}>
-                {viewFrame && shown && kept && <View place={place} scope={viewFrame.scope} frame={viewFrame} shown={shown} kept={kept} open={open} hosts={{ answers: band.answer, of: band.of, problem: band.problem }} onChanged={setChanged} close={close} />}
-              </RereadRegistry.Provider>
-            </ViewHeld.Provider>
-          </div>
-          {withPanel && <ServicePanel key={keyId(selected)} workload={selected} outside={shown.graph.outside?.find((o) => keyId(o.workload) === keyId(selected))} scope={frame.scope} frame={shown.frame} lookbackS={lookbackS} producers={hosts} onSelect={(k) => open(k)} onClose={close} />}
-        </main>
-      </ChartGroup>
-      {/* Asked once the view has its first answer, so that the view's own questions come first. */}
-      {frame && shown && <PageFoot />}
+      <AppRail view={place.view} project={project} expanded={railExpanded} onToggle={onToggleRail} />
+      <div className="app-main">
+        <TopBar
+          view={place.view as Exclude<typeof place.view, "board">}
+          viewLabel={viewLabel}
+          time={time}
+          frame={frame}
+          showBand={showBand}
+          onToggleBand={() => setShowBand((b) => !b)}
+          search={<Search frame={shown?.frame ?? null} graph={shown?.graph.graph ?? null} problem={problem} producers={hosts} onChoose={choose} />}
+        />
+        <SubNav
+          view={place.view as Exclude<typeof place.view, "board">}
+          scope={scope}
+          said={{ version: frame?.projectVersion ?? null, projects: shown?.graph.projects ?? null }}
+          hostsBadge={hostsBadge}
+        />
+        {showBand && place.view !== "storage" && <div className="band-drawer">{bandNode}</div>}
+        <ChartGroup onZoom={onZoom}>
+          <main id="main" tabIndex={-1} className={`view view-${place.view}${withPanel ? " with-panel" : ""}`} aria-busy={loading} aria-label={viewLabel}>
+            <div className="view-body">
+              {problem && (
+                <p className="problem" role="alert">
+                  {problem}
+                </p>
+              )}
+              {/* With no project kept, the page opens on the map of everything, which says how to make one. */}
+              {place.view === "map" && nothingKept() && (
+                <p className="note" role="status">
+                  <strong>No project is kept yet.</strong> Make one through the API: <code>PUT /v1/projects/NAME</code> with its document. Everything the server holds is in Explore.
+                </p>
+              )}
+              {nothingYet && (
+                <p className="note" role="status">
+                  No agent has sent a scan yet: the hosts, the map and the ports fill in once one has.
+                </p>
+              )}
+              {nothingYet && <Roster />}
+              {held && (
+                <p className="quiet held" data-testid="snapshot-held">
+                  {held}
+                </p>
+              )}
+              <ViewHeld.Provider value={setViewHeld}>
+                <RereadRegistry.Provider value={rereadRegistry}>
+                  {viewFrame && shown && kept && (
+                    <View
+                      place={place}
+                      scope={viewFrame.scope}
+                      frame={viewFrame}
+                      shown={shown}
+                      kept={kept}
+                      open={open}
+                      hosts={{ answers: band.answer, of: band.of, problem: band.problem }}
+                      onChanged={setChanged}
+                      close={close}
+                      bandNode={bandNode}
+                    />
+                  )}
+                </RereadRegistry.Provider>
+              </ViewHeld.Provider>
+            </div>
+            {withPanel && <ServicePanel key={keyId(selected)} workload={selected} outside={shown.graph.outside?.find((o) => keyId(o.workload) === keyId(selected))} scope={frame.scope} frame={shown.frame} lookbackS={lookbackS} producers={hosts} onSelect={(k) => open(k)} onClose={close} />}
+          </main>
+        </ChartGroup>
+        {/* Asked once the view has its first answer, so that the view's own questions come first. */}
+        {frame && shown && <PageFoot />}
+      </div>
     </div>
   );
 }
@@ -342,31 +433,55 @@ interface ViewProps {
   hosts: { answers: HostMetricsAnswer[] | null; of: ExploreFrame | null; problem: string | null };
   onChanged: (interval: { from: bigint; to: bigint } | null) => void;
   close: () => void;
+  bandNode: React.ReactNode;
 }
 
 // The map answer includes the project's parts and outside workloads, or the project versions
 // under Everything else. Logs and Traces also receive the selected part.
-function View({ place, scope, frame, shown, kept, open, hosts, onChanged, close }: ViewProps) {
+function View({ place, scope, frame, shown, kept, open, hosts, onChanged, close, bandNode }: ViewProps) {
   const producers = shown.producers.producers;
+  const [mapAppOnly, setMapAppOnly] = useState(true);
   switch (place.view) {
     case "map":
       return (
-        <section className="map" aria-label="Map at V">
-          <div className="options">
-            <label>
-              <input type="checkbox" checked={place.nodeAgents} onChange={(e) => setMapOptions(place.lookbackS, e.target.checked)} /> Show node agents' own connections
+        <section className="map" aria-label="Service Map">
+          <div className="options map-toolbar">
+            {scope === "everything" && (
+              <button
+                type="button"
+                className="tb-btn"
+                aria-pressed={mapAppOnly}
+                title="Hide OS systemd units, kube-system, and external IP noise"
+                onClick={() => setMapAppOnly((v) => !v)}
+              >
+                {mapAppOnly ? "App services only" : "Showing OS & external"}
+              </button>
+            )}
+            <div className="subnav-pills" role="group" aria-label="Connection lookback">
+              {[
+                { s: 60, label: "1m" },
+                { s: 300, label: "5m" },
+                { s: 900, label: "15m" },
+              ].map((opt) => (
+                <button
+                  key={opt.s}
+                  type="button"
+                  className={`subnav-pill map-pill-btn${place.lookbackS === opt.s ? " is-active" : ""}`}
+                  aria-pressed={place.lookbackS === opt.s}
+                  onClick={() => setMapOptions(opt.s, place.nodeAgents)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <label className="map-opt-check">
+              <input type="checkbox" checked={place.nodeAgents} onChange={(e) => setMapOptions(place.lookbackS, e.target.checked)} />
+              Agent edges
             </label>
-            <label>
-              Connections open in the last{" "}
-              <select value={place.lookbackS} onChange={(e) => setMapOptions(Number(e.target.value), place.nodeAgents)}>
-                <option value={60}>1 minute</option>
-                <option value={300}>5 minutes</option>
-                <option value={900}>15 minutes</option>
-              </select>
-            </label>
+            <span className="map-opt-hint">Click any service to inspect connections &amp; metrics</span>
           </div>
           <div className="map-body">
-            <MapView scope={scope} mapAnswer={shown.graph} graph={shown.graph.graph} lookbackS={place.lookbackS} producers={producers} showNodeAgent={place.nodeAgents} selected={place.selected} onSelect={open} />
+            <MapView scope={scope} mapAnswer={shown.graph} graph={shown.graph.graph} lookbackS={place.lookbackS} producers={producers} showNodeAgent={place.nodeAgents} appOnly={mapAppOnly} selected={place.selected} onSelect={open} />
           </div>
         </section>
       );
@@ -383,6 +498,8 @@ function View({ place, scope, frame, shown, kept, open, hosts, onChanged, close 
       return <Ports scope={scope} frame={kept.at} producers={producers} />;
     case "hosts":
       return <Hosts scope={scope} frame={kept.at} graph={shown.graph.graph} producers={producers} hosts={hosts.answers} hostsOf={hosts.of} problem={hosts.problem} />;
+    case "storage":
+      return <Storage frame={frame} producers={producers} bandNode={bandNode} />;
     default:
       return null;
   }

@@ -12,12 +12,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="100%" alt="Orchard’s dashboard, panel editor, host overview, connection map and backend metrics"/>
+  <img src="docs/images/demo.gif" width="100%" alt="Orchard’s dashboard, panel editor, structured log explorer, workload map, service metrics and Data &amp; Storage view"/>
 </p>
 
 | Orchard dashboard | Workload connections |
 | --- | --- |
 | [![Requests, latency and failures](docs/images/dashboard.png)](docs/images/dashboard.png) | [![Backend connections on the lab nodes](docs/images/map.png)](docs/images/map.png) |
+| **Explore logs** | **Data &amp; Storage** |
+| [![Structured logs with one-click status filters](docs/images/logs.png)](docs/images/logs.png) | [![ClickHouse tables, 5-minute rollups and forensic time-travel](docs/images/storage.png)](docs/images/storage.png) |
 | **Panel editor** | **Backend metrics** |
 | [![Editing the failure-rate panel](docs/images/dashboard-edit.png)](docs/images/dashboard-edit.png) | [![Backend request rate and duration](docs/images/service.png)](docs/images/service.png) |
 
@@ -31,6 +33,8 @@
 - The lab sends orchard traffic through an OpenTelemetry Collector. It checks request counts against the app’s counters and compares rates, latency quantiles and grouped logs with VictoriaMetrics and VictoriaLogs.
 - A project groups an app’s parts across hosts and has its own ingest tokens and versioned settings.
 - Each dashboard is a JSON document with a published schema. You can drag panels, edit JSON or write the document through the API. Validation identifies the field that needs a change.
+- Long ranges up to 30 days query 5-minute ClickHouse materialized rollups (`app_points_5m` and `metric_samples_5m`) while keeping exact counter-reset and stepped-rate evaluation. The **Data & Storage** view surfaces live table sizes, compression ratios, engine memory, rollup health and forensic time-travel (`V`/`K`).
+- The unified web shell groups **Dashboards**, **Explore** (structured JSON logs with one-click status pills and distributed traces), **Topology & Infra** (searchable services, app-only connection map, hosts, ports and platform), and **Data & Storage** under one persistent sign-in session.
 - The page marks missing host coverage and tells you when a figure has only partial data.
 
 ## Quick start
@@ -69,9 +73,9 @@ flowchart LR
     resolver["resolver<br/>workloads and the map<br/>at V, as known by K"]
     api["API<br/>projects, dashboards,<br/>questions, schemas"]
   end
-  ch[("ClickHouse<br/>records, samples,<br/>app metrics, logs, spans")]
+  ch[("ClickHouse<br/>records, samples, 5m rollups,<br/>app metrics, logs, spans")]
   pg[("PostgreSQL<br/>enrolment, tokens,<br/>projects, dashboards")]
-  page["Page (React)<br/>dashboards, map,<br/>logs, traces"]
+  page["Page (React)<br/>dashboards, explore,<br/>topology, storage"]
   ai["An AI or a script<br/>infr CLI, MCP server, skill"]
 
   agent --> gw
@@ -91,11 +95,12 @@ flowchart LR
 
 | Part | Available today |
 | --- | --- |
-| Hosts and workloads | Process and workload discovery, resource metrics, connection maps and historical views at V and K |
-| Application telemetry | OTLP metrics, logs and traces, source-to-workload attribution, and place and browser enrichment |
+| Hosts and workloads | Process and workload discovery, resource metrics, app-filtered connection maps and historical views at V and K |
+| Application telemetry | OTLP metrics, structured JSON logs with quick status filters, distributed traces, source-to-workload attribution, and place and browser enrichment |
+| Storage and rollups | ClickHouse 5-minute materialized rollups (`app_points_5m`, `metric_samples_5m`) for ranges up to 30 days, plus live storage metrics at `/v1/storage/stats` and in Data & Storage |
 | Projects and dashboards | Scoped tokens, versioned documents, published schemas and a generated first dashboard |
 | Dashboard editing | Twelve panel types, a service graph, drag-and-drop layout, a JSON editor and version history |
-| Exploration and automation | Project and workload pages, panels for a selected service, the API, CLI, MCP server and dashboard skill |
+| Exploration and automation | Unified navigation rail, project and workload pages, service drawers, the API, CLI, MCP server and dashboard skill |
 | Ingest volume | The server sustains about 2,600 telemetry rows per second on the lab’s 120-second reference load |
 | Ubuntu 24.04 release | Install, upgrade, backup, restore and uninstall |
 
