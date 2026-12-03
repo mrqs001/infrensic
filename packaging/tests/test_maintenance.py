@@ -16,6 +16,7 @@ import server as s
 
 class MaintenanceTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(s.runtime, "require"))
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
@@ -297,7 +298,14 @@ class MaintenanceTests(unittest.TestCase):
     def test_interrupted_rollback_resumes_with_the_original_network(self):
         self.replace_restore(True)
 
-    def replace_restore(self, interrupt):
+    def test_podman_replace_restore_puts_back_the_previous_network_and_units(self):
+        self.replace_restore(False, "podman")
+
+    def test_podman_rollback_retry_refuses_a_replaced_network(self):
+        self.replace_restore(True, "podman")
+
+    def replace_restore(self, interrupt, engine="docker"):
+        prefix = s.runtime.prefix(engine)
         from contextlib import contextmanager
         from types import SimpleNamespace
         opt, config, data, units = (self.root/n for n in ("opt", "etc", "data", "units"))
@@ -311,25 +319,27 @@ class MaintenanceTests(unittest.TestCase):
         installed, candidate = [self.server_backup()[0] for _ in range(2)]
         names = [name+".service" for name in s.SERVICES]
         for st, digit in ((installed,"a"), (candidate,"b")):
-            st.update(install_id=digit*32, units=names, enabled_units=[], network="infrensic", containers=list(life.DATABASES),
+            st.update(runtime=engine, install_id=digit*32, units=names, enabled_units=[], network="infrensic", containers=list(life.DATABASES),
                       complete=True, owned_trees=[str(config), str(data)], pulled_images=[], created_config_dir=False)
             st["settings"]["build"] = digit*40
             rel = opt/"releases"/(digit*40)
             (rel/"units").mkdir(parents=True)
             for name in names:
-                (rel/"units"/name).write_text(f"[Service]\nEnvironment=INFR_MAINTENANCE_FILE={life.FENCE}\n# {digit}\n")
+                source = s.runtime.unit_file(rel, st, name)
+                source.parent.mkdir(exist_ok=True)
+                source.write_text(f"[Service]\nEnvironment=INFR_MAINTENANCE_FILE={life.FENCE}\n# {digit}\n")
             (rel/"SHA256SUMS").write_text("".join(
-                f"{life.snapshot.digest(rel/'units'/name)}  ./units/{name}\n" for name in names))
+                f"{life.snapshot.digest(p)}  ./{p.relative_to(rel)}\n" for p in (rel/"units").rglob("*") if p.is_file()))
         old, new = (opt/"releases"/(k*40) for k in ("a", "b"))
         s.CURRENT.symlink_to(old)
         for name in names:
-            (units/name).write_bytes((old/"units"/name).read_bytes())
+            (units/name).write_bytes(s.runtime.unit_file(old, installed, name).read_bytes())
         dest = self.root/"backup"
         dest.mkdir()
         for name in ("manifest.json", "complete", "files.tar"):
             (dest/name).write_text("seal")
         def original_write(path, data, mode=0o600, **kw):
-            if path == units/names[1] and data == (new/"units"/names[1]).read_bytes():
+            if path == units/names[1] and data == s.runtime.unit_file(new, candidate, names[1]).read_bytes():
                 self.assertEqual(network["Labels"][s.LABEL], candidate["install_id"])
                 raise OSError("candidate unit publication failed")
             path.write_bytes(data.encode() if isinstance(data,str) else data)
@@ -340,11 +350,11 @@ class MaintenanceTests(unittest.TestCase):
         network = dict(Labels={s.LABEL:installed["install_id"]}, Id="1"*64, Containers={})
         active = set()
         def docker_systemd(*cmd, **kw):
-            if cmd[:3] == ("docker","network","create"):
+            if cmd[:len(prefix)+2] == (*prefix,"network","create"):
                 labels = dict(cmd[i+1].split("=",1) for i in range(len(cmd)) if cmd[i] == "--label")
                 network.update(Labels=labels, Id=("2" if labels[s.LABEL] == candidate["install_id"] else "3")*64, Containers={})
-            if cmd[:3] == ("docker","network","rm"):
-                self.assertEqual(network["Id"], cmd[3])
+            if cmd[:len(prefix)+2] == (*prefix,"network","rm"):
+                self.assertEqual(network["Id"], cmd[-1])
                 network.clear()
             if cmd[:2] == ("systemctl","start"):
                 nonlocal interrupt
@@ -355,13 +365,12 @@ class MaintenanceTests(unittest.TestCase):
             if cmd[:2] == ("systemctl","stop"):
                 active.difference_update(cmd[2:])
         def inspect(args, **kw):
-            if args[:2] == ["docker","network"] and network:
-                if "-f" in args:
-                    fmt = args[4]
-                    value = network["Id"] if fmt == "{{.Id}}" else network["Labels"].get(fmt.split('"')[1], "")
-                    return life.subprocess.CompletedProcess(args, 0, value)
-                return life.subprocess.CompletedProcess(args, 0, json.dumps([network]).encode())
-            return life.subprocess.CompletedProcess(args, 1, "", "not found") if kw.get("text") else life.subprocess.CompletedProcess(args, 1, b"", b"not found")
+            if args[:len(prefix)+1] == [*prefix, "network"] and network:
+                obj = network if engine == "docker" else dict(id=network["Id"], labels=network["Labels"])
+                return life.subprocess.CompletedProcess(args, 0, json.dumps([obj]), "")
+            if args[:len(prefix)+1] == [*prefix, "ps"]:
+                return life.subprocess.CompletedProcess(args, 0, "", "")
+            return life.subprocess.CompletedProcess(args, 1, "", "No such object")
         def unit(name, prop):
             name = name.removesuffix(".service")
             return dict(FragmentPath=str(units/(name+".service")), DropInPaths=" ".join(
@@ -429,7 +438,7 @@ class MaintenanceTests(unittest.TestCase):
         self.assertFalse(new.exists(), "a release installed solely for the failed replacement")
         self.assertFalse(life.OP.exists())
         for name in names:
-            self.assertEqual((units/name).read_bytes(), (old/"units"/name).read_bytes())
+            self.assertEqual((units/name).read_bytes(), s.runtime.unit_file(old, installed, name).read_bytes())
 
     def test_restore_runs_only_its_own_release_or_an_ancestor(self):
         own, older, newer = "c"*40, "a"*40, "b"*40
@@ -573,7 +582,7 @@ class MaintenanceTests(unittest.TestCase):
         (staging/"staged/data/server").mkdir(parents=True)
         (staging/"staged/data/server/ca-key.pem").write_text("key")
         st = staging.stat()
-        op = dict(command="restore", phase="stage", id="d"*32, prior=None,
+        op = dict(command="restore", phase="stage", id="d"*32, prior=None, candidate={},
                   work=dict(restore=dict(path=str(staging), identity=[st.st_dev, st.st_ino])),
                   made=[["directory", str(opt)], ["account", "infrensic"], ["image", "postgres@sha256:"+"e"*64],
                         ["release", release.name]])
@@ -586,7 +595,7 @@ class MaintenanceTests(unittest.TestCase):
         with patch.object(s, "OPT", opt), patch.object(s, "CURRENT", opt/"current"), \
              patch.object(life, "OP", opt/"operation.json"), patch.object(life, "restore", side_effect=failing), \
              patch.object(s, "checked", side_effect=lambda p: p.read_bytes()), patch.object(s, "run", side_effect=run), \
-             patch.object(s, "inspect", return_value="sha256:image"), patch.object(life.inventory, "no_mounts"), \
+             patch.object(s.runtime, "inspect", return_value={"Id": "sha256:image"}), patch.object(life.inventory, "no_mounts"), \
              patch.object(life.subprocess, "check_output", return_value=b""), \
              patch.object(life.subprocess, "run", return_value=unittest.mock.Mock(returncode=0)), \
              patch.object(sys, "argv", ["restore", "/backups/one", "--expect-sha256", "f"*64]):
@@ -595,7 +604,7 @@ class MaintenanceTests(unittest.TestCase):
         self.assertFalse(staging.exists())
         self.assertFalse(opt.exists())
         self.assertIn(("userdel", "infrensic"), calls)
-        self.assertIn(("docker", "image", "rm", "postgres@sha256:"+"e"*64), calls)
+        self.assertIn((*s.runtime.prefix("docker"), "image", "rm", "postgres@sha256:"+"e"*64), calls)
 
     def test_a_failed_restore_on_a_live_host_keeps_what_it_did_not_make(self):
         opt = self.root/"opt"

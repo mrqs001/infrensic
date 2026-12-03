@@ -39,8 +39,8 @@ pub const MAX_TRACE_SPANS: usize = 10_000;
 /// before the window, and its children may end after it.
 pub const TRACE_MARGIN_NS: u64 = 15 * 60 * 1_000_000_000;
 
-/// At most four app questions run at once; the rest wait their turn.
-pub static QUESTIONS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+/// At most twelve app questions run at once; the rest wait their turn.
+pub static QUESTIONS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(12);
 
 /// ClickHouse's own limits on one question. Past one it stops, and the question is refused.
 /// Of memory it may take 256 MiB, so that the four at once leave room for the rest. Past 64
@@ -633,7 +633,10 @@ pub fn stats(lines: &[LogLine], q: &StatsRead) -> Result<Stats, String> {
 
 /// The SQL of a stats question over the rows `scope` names: its groups over the whole window,
 /// sorted and cut to the limit and one more; and, with a step, the kept groups' buckets.
-pub fn stats_sql(q: &StatsRead, scope: &str, params: &mut Vec<(String, String)>) -> (String, Option<String>) {
+/// Builds `(groups_sql, buckets_sql_filtered, buckets_sql_all)`: when the groups query returns
+/// `<= q.limit` groups (not truncated), callers use `buckets_sql_all` to avoid scanning `app_logs`
+/// a second time inside an unnecessary `WHERE (...) IN (SELECT ...)` subquery.
+pub fn stats_sql_pair(q: &StatsRead, scope: &str, params: &mut Vec<(String, String)>) -> (String, Option<(String, String)>) {
     let mut inner = Vec::new();
     for (i, (_, f)) in q.by.iter().enumerate() {
         inner.push(format!("{} AS b{i}", field_sql(f, "app_logs", &format!("bf{i}"), params)));
@@ -677,9 +680,16 @@ pub fn stats_sql(q: &StatsRead, scope: &str, params: &mut Vec<(String, String)>)
     let buckets = q.step_ns.map(|_| {
         let kept = if keys.is_empty() { String::new() } else { format!(" WHERE ({}) IN (SELECT {} FROM ({}))", keys.join(", "), keys.join(", "), groups(q.limit)) };
         let by: String = keys.iter().map(|k| format!(", {k}")).collect();
-        format!("SELECT bucket, {columns} FROM ({inner}){kept} GROUP BY bucket{by} SETTINGS {LIMITS} FORMAT JSONEachRow")
+        let filtered = format!("SELECT bucket, {columns} FROM ({inner}){kept} GROUP BY bucket{by} SETTINGS {LIMITS} FORMAT JSONEachRow");
+        let unfiltered = format!("SELECT bucket, {columns} FROM ({inner}) GROUP BY bucket{by} SETTINGS {LIMITS} FORMAT JSONEachRow");
+        (filtered, unfiltered)
     });
     (first, buckets)
+}
+
+pub fn stats_sql(q: &StatsRead, scope: &str, params: &mut Vec<(String, String)>) -> (String, Option<String>) {
+    let (first, buckets) = stats_sql_pair(q, scope, params);
+    (first, buckets.map(|(f, _)| f))
 }
 
 /// A group's key and its aggregates, from a row of `stats_sql`'s answer.

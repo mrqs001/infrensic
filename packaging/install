@@ -38,10 +38,11 @@ def verify(bundle, stage=None):
     for path in bundle.rglob("*"):
         if path.is_symlink() or (not path.is_dir() and str(path.relative_to(bundle)) not in members | {"SHA256SUMS"}):
             sys.exit(f"Unexpected release member {path.relative_to(bundle)}.")
-    if not {"BUILD", "install", "server.py", "owner.py", "ready.py", "agent.py", "doctor.py", "snapshot.py", "inventory.py", "lifecycle.py", "ancestors", "install.md", "images.lock",
+    if not {"BUILD", "install", "runtime.py", "server.py", "owner.py", "ready.py", "agent.py", "doctor.py", "snapshot.py", "inventory.py", "lifecycle.py", "ancestors", "install.md", "images.lock",
             "collector/mirror.yaml", "collector/check.py", "collector/systemd.conf", "collector/container.yaml", "collector/pod.yaml",
             "units/infrensic.slice", "units/infrensic-agent.service", "units/infrensic-server.service",
             "units/infrensic-clickhouse.service", "units/infrensic-postgres.service",
+            "units/podman/infrensic-clickhouse.service", "units/podman/infrensic-postgres.service",
             "bin/infr-agent", "bin/infr-server", "bin/infr", "ui/dist/index.html"} <= members:
         sys.exit("The release manifest is incomplete.")
     if stage:

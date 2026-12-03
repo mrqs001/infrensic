@@ -42,6 +42,8 @@
   gap: 0.75rem 1.1rem;
   flex-wrap: wrap;
   padding: 0.55rem 1.25rem;
+  background: rgba(8, 11, 17, 0.86);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -118,34 +120,153 @@
 }
 
 .range {
-  display: flex;
-  gap: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   margin-left: auto;
+  padding: 2px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
 }
 
-.range button,
-.follow {
+.range-custom-wrap {
+  position: relative;
+}
+
+.range-custom-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
+  padding: 10px 12px;
   border: 1px solid var(--rule);
-  background: transparent;
-  color: var(--ink-2);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.85);
+  font-size: 12px;
+}
+
+.range-extra-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.range-extra-presets button {
+  padding: 2px 7px;
+  border: 1px solid var(--rule);
   border-radius: 4px;
-  padding: 0.2rem 0.6rem;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11.5px;
   cursor: pointer;
 }
 
-.range button[aria-pressed="true"] {
+.range-extra-presets button:hover {
+  color: var(--ink);
   border-color: var(--ink-3);
+}
+
+.range-custom-pop label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--ink-2);
+}
+
+.range-custom-pop input {
+  padding: 4px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.range-custom-err {
+  margin: 0;
+  color: var(--state-failing);
+  font-size: 11.5px;
+}
+
+.range-custom-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.refresh-picker {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.refresh-picker:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+.range button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: 6px;
+  padding: 0.18rem 0.5rem;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.range button:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.range button[aria-pressed="true"] {
+  border-color: rgba(148, 163, 184, 0.25);
   background: var(--raised);
   color: var(--ink);
   font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.follow {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  color: var(--ink-2);
+  border-radius: 7px;
+  padding: 0.22rem 0.6rem;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.follow:hover {
+  color: var(--ink);
+  border-color: var(--track);
+  background: var(--raised);
 }
 
 .follow::before {
   content: "";
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 0.4rem;
+  width: 7px;
+  height: 7px;
+  margin-right: 0.42rem;
   border-radius: 50%;
   border: 1.5px solid var(--ink-3);
   vertical-align: 0;
@@ -153,12 +274,14 @@
 
 .follow[aria-pressed="true"] {
   color: var(--ink);
-  border-color: var(--ink-3);
+  border-color: rgba(62, 224, 196, 0.35);
+  background: rgba(62, 224, 196, 0.09);
 }
 
 .follow[aria-pressed="true"]::before {
-  background: var(--s3);
-  border-color: var(--s3);
+  background: var(--state-fine);
+  border-color: var(--state-fine);
+  box-shadow: 0 0 8px rgba(62, 224, 196, 0.75);
 }
 
 .shown-range,

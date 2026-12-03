@@ -33,25 +33,35 @@ table.table-grid {
 
 .table-grid th,
 .table-grid td {
-  padding: 3px 10px 3px 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 5px 7px 5px 0;
+  border-bottom: 1px solid rgba(37, 51, 71, 0.65);
   vertical-align: baseline;
   white-space: nowrap;
 }
 
 .table-grid th:last-child,
 .table-grid td:last-child {
-  padding-right: 2px;
+  padding-right: 4px;
+}
+
+.table-grid th.num,
+.table-grid td.num,
+.table-grid td.clock {
+  width: 1%;
 }
 
 .table-grid th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding-top: 0;
+  padding-top: 3px;
+  padding-bottom: 5px;
   background: var(--panel-top);
   border-bottom-color: var(--track);
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -103,10 +113,14 @@ th[aria-sort="ascending"] .table-arrow::after {
 }
 
 .table-grid td {
-  max-width: 28ch;
+  max-width: 24ch;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--ink);
+}
+
+.table-grid td:first-child {
+  max-width: 19ch;
 }
 
 .table-grid td.body {

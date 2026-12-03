@@ -564,8 +564,8 @@ pub fn sources(a: &Asked) -> Result<Sources, AskError> {
 /// The longest lookback answered: the longest the page offers. A longer one would read the
 /// records of that much time before V, at every time a question builds the map at.
 pub const MAX_LOOKBACK_S: u64 = 900;
-/// The longest window a chart is of.
-pub const MAX_WINDOW_NS: u64 = 24 * 3_600 * 1_000_000_000;
+/// The longest window a chart is of (30 days, matching default metrics retention).
+pub const MAX_WINDOW_NS: u64 = 30 * 24 * 3_600 * 1_000_000_000;
 
 /// When the map is asked at.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -597,13 +597,13 @@ fn map_rules(a: &Asked) -> Result<(Option<u64>, Option<(String, Vec<Id128>)>), A
     Ok((lookback_s, cluster))
 }
 
-/// A chart's window: from and to, in nanoseconds since 1970, at most 24 hours long.
+/// A chart's window: from and to, in nanoseconds since 1970, at most 30 days long.
 fn chart_window(a: &Asked) -> Result<(u64, u64), AskError> {
     let (Some(from), Some(to)) = (whole(a, "from")?, whole(a, "to")?) else {
         return Err(bad("from", "a chart is of a window: give from and to, in nanoseconds since 1970"));
     };
     if to <= from || to - from > MAX_WINDOW_NS {
-        return Err(bad("to", "a window ends after it begins and is at most 24 hours long"));
+        return Err(bad("to", "a window ends after it begins and is at most 30 days long"));
     }
     Ok((from, to))
 }
@@ -633,6 +633,16 @@ pub fn map(a: &Asked) -> Result<MapAsk, AskError> {
     Ok(MapAsk { at, k, lookback_s, cluster, scope })
 }
 
+/// A `yes`/`no` flag, defaulting to `default` when omitted.
+fn yes_no(a: &Asked, key: &str, default: bool) -> Result<bool, AskError> {
+    match a.one(key) {
+        None => Ok(default),
+        Some("yes") => Ok(true),
+        Some("no") => Ok(false),
+        Some(v) => Err(bad(key, format!("{key} is yes or no, not {v}"))),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct WorkloadMetrics {
     pub key: WorkloadKey,
@@ -644,6 +654,10 @@ pub struct WorkloadMetrics {
     pub lookback_s: Option<u64>,
     pub cluster: Option<(String, Vec<Id128>)>,
     pub scope: Scope,
+    /// Whether to include each host's own series in `hosts`.
+    pub hosts: bool,
+    /// Whether to include per-device (disk/interface/mount) series inside `hosts`.
+    pub devices: bool,
 }
 
 pub fn workload_metrics(a: &Asked) -> Result<WorkloadMetrics, AskError> {
@@ -667,7 +681,9 @@ pub fn workload_metrics(a: &Asked) -> Result<WorkloadMetrics, AskError> {
     if scope.project.is_some() && cluster.is_some() {
         return Err(bad("cluster", "the project names its clusters: ask it without cluster and producers"));
     }
-    Ok(WorkloadMetrics { key, from, to, members_at, k, lookback_s, cluster, scope })
+    let hosts = yes_no(a, "hosts", true)?;
+    let devices = yes_no(a, "devices", true)?;
+    Ok(WorkloadMetrics { key, from, to, members_at, k, lookback_s, cluster, scope, hosts, devices })
 }
 
 /// What a route of hosts and their sockets refuses `unclaimed=yes` with: what no project claims
@@ -698,6 +714,8 @@ pub struct HostMetrics {
     pub k: Option<u64>,
     /// Of a project: the host is one of its hosts at the version read.
     pub scope: Scope,
+    /// Whether to include per-device (disk/interface/mount) series.
+    pub devices: bool,
 }
 
 pub fn host_metrics(a: &Asked) -> Result<HostMetrics, AskError> {
@@ -707,7 +725,8 @@ pub fn host_metrics(a: &Asked) -> Result<HostMetrics, AskError> {
         return Err(bad("producers", "give the host as producers=ID"));
     };
     let (from, to) = chart_window(a)?;
-    Ok(HostMetrics { producer, from, to, k: asked_k(a)?, scope })
+    let devices = yes_no(a, "devices", true)?;
+    Ok(HostMetrics { producer, from, to, k: asked_k(a)?, scope, devices })
 }
 
 /// Reads a question of one query kind by the readers of `version`, as its route reads it. The

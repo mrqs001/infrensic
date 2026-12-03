@@ -59,7 +59,7 @@ done
 cp -R ui/dist "$bundle/ui/"
 printf '%s\n' "$commit" > "$bundle/BUILD"
 grep -Fq "data-build=\"$(cat "$bundle/BUILD")\"" "$bundle/ui/dist/index.html"
-cp -R packaging/{units,collector,install,server.py,owner.py,ready.py,agent.py,doctor.py,snapshot.py,inventory.py,lifecycle.py} "$bundle/"
+cp -R packaging/{units,collector,install,runtime.py,server.py,owner.py,ready.py,agent.py,doctor.py,snapshot.py,inventory.py,lifecycle.py} "$bundle/"
 cp docs/install.md lab/server/clickhouse-lab.xml "$bundle/"
 install -m 0644 LICENSE docs/credits.md "$bundle/"
 git rev-list HEAD > "$bundle/ancestors"

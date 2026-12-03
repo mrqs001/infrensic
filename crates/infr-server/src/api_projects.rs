@@ -973,7 +973,7 @@ async fn run_once<S: Store + Registry>(api: &Arc<Api<S>>, name: &str, headers: &
             Err(r) => return (refused(r).await, None),
         },
     };
-    let evidence = crate::generate::read::evidence(&**api, name, from, to, k).await;
+    let evidence = crate::generate::read::evidence(api, headers, Some(&kept_doc), name, from, to, k).await;
     let at = Window { slug: slug.clone(), from, to, k: evidence.k };
     if !evidence.complete {
         let why = format!("what the project sent could not all be read, and nothing is written from part of it: {}", evidence.said.join("; "));
@@ -984,7 +984,11 @@ async fn run_once<S: Store + Registry>(api: &Arc<Api<S>>, name: &str, headers: &
     }
     let (doc, left_out) = crate::generate::write::landing_and_words(&evidence, &project, Some(&kept_doc));
     let Some(doc) = doc else {
-        let why = "nothing the project sent in the window read makes a panel: the landing is kept as it is".to_string();
+        let why = if evidence.unchecked.is_empty() {
+            "nothing the project sent in the window read makes a panel: the landing is kept as it is".to_string()
+        } else {
+            format!("no checked panel has data to write: {}", evidence.unchecked_words().collect::<Vec<_>>().join("; "))
+        };
         return (Ran::Nothing { at, version: head.version, why }, left(head.version));
     };
     let text = serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n";
@@ -1000,7 +1004,19 @@ async fn run_once<S: Store + Registry>(api: &Arc<Api<S>>, name: &str, headers: &
         }
     };
     let panels = checked["panels"].as_array().map_or(0, Vec::len);
-    let change = Change { author: AUTHOR_SERVER.into(), note: crate::store::generated_note(evidence.k), at_ns: now_ns() };
+    let range = doc["time"]["default"].as_str().unwrap_or("1h");
+    let first = evidence.first_ns.unwrap_or(from).max(from);
+    let range_note = if to.saturating_sub(first) > 86_400_000_000_000 {
+        "The first data predates the longest preset, so the default shows the last 24h.".to_string()
+    } else {
+        format!("The default {range} is the shortest preset reaching the first data from the window end.")
+    };
+    let mut note = format!("{}. {range_note}", crate::store::generated_note(evidence.k));
+    if let Some(why) = left_out.iter().find(|why| why.starts_with("No HTTP error panel")) {
+        note.push(' ');
+        note.push_str(why);
+    }
+    let change = Change { author: AUTHOR_SERVER.into(), note, at_ns: now_ns() };
     let guard = Guard { project_version: Some(project_version), landing: None };
     match api.store.doc_put(&api.tenant, &key, Base::At(head.version), &text, &dashboard_info(&checked), &guard, &change).await {
         Ok(Put::Stored(meta)) => (Ran::Written { at, version: meta.version, panels, left_out }, left(meta.version)),

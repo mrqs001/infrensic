@@ -96,7 +96,7 @@
     },
     {
       "grid": {
-        "h": 4,
+        "h": 8,
         "w": 8,
         "x": 0,
         "y": 6
@@ -133,113 +133,10 @@
     },
     {
       "grid": {
-        "h": 4,
+        "h": 8,
         "w": 8,
         "x": 8,
         "y": 6
-      },
-      "id": "latency",
-      "options": {
-        "also": [
-          {
-            "label": "half under",
-            "unit": "s",
-            "value": {
-              "query": "p50"
-            }
-          }
-        ],
-        "area": {
-          "query": "p95"
-        },
-        "figure": {
-          "slow_above": 1,
-          "unit": "s",
-          "value": {
-            "query": "p95"
-          }
-        }
-      },
-      "queries": [
-        {
-          "fn": "quantile",
-          "id": "p95",
-          "kind": "app-series",
-          "name": "http_server_request_duration_seconds",
-          "part": "api",
-          "q": 0.95,
-          "window_s": 60
-        },
-        {
-          "fn": "quantile",
-          "id": "p50",
-          "kind": "app-series",
-          "name": "http_server_request_duration_seconds",
-          "part": "api",
-          "q": 0.5,
-          "window_s": 60
-        }
-      ],
-      "title": "Slowest 5% wait over",
-      "type": "stat"
-    },
-    {
-      "grid": {
-        "h": 4,
-        "w": 8,
-        "x": 16,
-        "y": 6
-      },
-      "id": "failed",
-      "options": {
-        "figure": {
-          "failing_above": 0.05,
-          "unit": "%",
-          "value": {
-            "ratio": [
-              "failed",
-              "rate"
-            ]
-          }
-        },
-        "of": 1
-      },
-      "queries": [
-        {
-          "fn": "rate",
-          "id": "failed",
-          "kind": "app-series",
-          "name": "http_server_requests_total",
-          "part": "api",
-          "where": [
-            "label.http.route!~/healthz",
-            "label.http.response.status_code=~5..",
-            "label.http.route=$route"
-          ],
-          "window_s": 60
-        },
-        {
-          "fn": "rate",
-          "id": "rate",
-          "kind": "app-series",
-          "name": "http_server_requests_total",
-          "part": "api",
-          "where": [
-            "label.http.route!~/healthz",
-            "label.http.route=$route"
-          ],
-          "window_s": 60
-        }
-      ],
-      "title": "Failed with 5xx",
-      "type": "ring"
-    },
-    {
-      "grid": {
-        "h": 5,
-        "w": 8,
-        "x": 0,
-        "y": 10
       },
       "id": "answered",
       "options": {
@@ -290,10 +187,147 @@
     },
     {
       "grid": {
-        "h": 5,
+        "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 10
+        "x": 16,
+        "y": 6
+      },
+      "id": "routes",
+      "options": {
+        "limit": 6,
+        "tone": "traffic"
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "by": [
+            "attr.http.route"
+          ],
+          "id": "by-route",
+          "kind": "log-stats",
+          "limit": 20,
+          "part": "api",
+          "sort": "count:desc",
+          "where": [
+            "attr.http.route?",
+            "attr.http.route!~/healthz"
+          ]
+        }
+      ],
+      "title": "Most used routes",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "id": "latency",
+      "options": {
+        "also": [
+          {
+            "label": "half under",
+            "unit": "s",
+            "value": {
+              "query": "p50"
+            }
+          }
+        ],
+        "area": {
+          "query": "p95"
+        },
+        "figure": {
+          "slow_above": 1,
+          "unit": "s",
+          "value": {
+            "query": "p95"
+          }
+        }
+      },
+      "queries": [
+        {
+          "fn": "quantile",
+          "id": "p95",
+          "kind": "app-series",
+          "name": "http_server_request_duration_seconds",
+          "part": "api",
+          "q": 0.95,
+          "window_s": 60
+        },
+        {
+          "fn": "quantile",
+          "id": "p50",
+          "kind": "app-series",
+          "name": "http_server_request_duration_seconds",
+          "part": "api",
+          "q": 0.5,
+          "window_s": 60
+        }
+      ],
+      "title": "Slowest 5% wait over",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": "failed",
+      "options": {
+        "figure": {
+          "failing_above": 0.05,
+          "unit": "%",
+          "value": {
+            "ratio": [
+              "failed",
+              "rate"
+            ]
+          }
+        },
+        "of": 1
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code=~5..",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Failed with 5xx",
+      "type": "ring"
+    },
+    {
+      "grid": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 18
       },
       "id": "failures",
       "options": {
@@ -345,40 +379,6 @@
       ],
       "title": "Errors by status, a second",
       "type": "timeseries"
-    },
-    {
-      "grid": {
-        "h": 5,
-        "w": 8,
-        "x": 16,
-        "y": 10
-      },
-      "id": "routes",
-      "options": {
-        "limit": 6,
-        "tone": "traffic"
-      },
-      "queries": [
-        {
-          "agg": [
-            "count"
-          ],
-          "by": [
-            "attr.http.route"
-          ],
-          "id": "by-route",
-          "kind": "log-stats",
-          "limit": 20,
-          "part": "api",
-          "sort": "count:desc",
-          "where": [
-            "attr.http.route?",
-            "attr.http.route!~/healthz"
-          ]
-        }
-      ],
-      "title": "Most used routes",
-      "type": "bars"
     },
     {
       "drawer": true,

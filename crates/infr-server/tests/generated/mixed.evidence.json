@@ -1,0 +1,108 @@
+{
+  "complete": true,
+  "edges": [],
+  "empty": {
+    "answered": [
+      "failed"
+    ],
+    "failed": [
+      "failed"
+    ],
+    "failures": [
+      "client",
+      "server"
+    ],
+    "flow": [
+      "api-failed"
+    ],
+    "parts": [
+      "api-failed"
+    ]
+  },
+  "first_ns": 1800000040000000000,
+  "from_ns": 1800000000000000000,
+  "k": 18,
+  "parts": [
+    {
+      "clients": null,
+      "counters": [
+        {
+          "health_routes": [
+            "/healthz"
+          ],
+          "increase": 47.0,
+          "name": "http_server_requests_total",
+          "route_key": "http.route",
+          "routes": [
+            "/api/items",
+            "/api/orders",
+            "/five",
+            "/four",
+            "/healthz",
+            "/one",
+            "/six",
+            "/three",
+            "/two"
+          ],
+          "status_key": "http.response.status_code"
+        }
+      ],
+      "gpu": [],
+      "histograms": [],
+      "id": "api",
+      "is": "source",
+      "logs": {
+        "duration_field": null,
+        "event_name": null,
+        "level_field": "attr.level",
+        "lines": 12,
+        "route_field": null,
+        "status_field": "attr.status_code"
+      },
+      "spans": null,
+      "state": null
+    },
+    {
+      "clients": null,
+      "counters": [],
+      "gpu": [],
+      "histograms": [],
+      "id": "pg",
+      "instruments": [
+        "pg_database_size_bytes",
+        "pg_stat_database_blks_hit",
+        "pg_stat_database_blks_read",
+        "pg_stat_database_deadlocks",
+        "pg_stat_database_numbackends",
+        "pg_stat_database_xact_commit",
+        "pg_up"
+      ],
+      "is": "source",
+      "logs": null,
+      "spans": null,
+      "state": null
+    },
+    {
+      "clients": null,
+      "counters": [],
+      "gpu": [],
+      "histograms": [],
+      "id": "front",
+      "is": "source",
+      "logs": {
+        "duration_field": null,
+        "event_name": null,
+        "level_field": "attr.level",
+        "lines": 1,
+        "route_field": null
+      },
+      "spans": null,
+      "state": null
+    }
+  ],
+  "probing": true,
+  "project": "shop",
+  "project_version": 1,
+  "said": [],
+  "to_ns": 1800000300000000000
+}

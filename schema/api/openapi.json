@@ -3111,6 +3111,20 @@
             "description": "yes: of what no project claims: the workload as the map of /v1/graph?unclaimed=yes keys it, made with every live project's clusters at one moment, and the cluster asked, which must agree; the answer lists those projects as projects. A workload a project claims is refused in words (404). Never with project or part. no, the default, is everything.",
             "schema": {"type": "string", "enum": ["yes", "no"], "default": "no"},
             "example": "yes"
+          },
+          {
+            "name": "hosts",
+            "in": "query",
+            "description": "Whether to include each host's own series in hosts. Defaults to yes; pass no when only the workload's own CPU and memory charts are needed.",
+            "schema": {"type": "string", "enum": ["yes", "no"], "default": "yes"},
+            "example": "no"
+          },
+          {
+            "name": "devices",
+            "in": "query",
+            "description": "Whether to include per-device (disk, interface and mount) series inside each host entry. Defaults to yes; pass no to omit device series.",
+            "schema": {"type": "string", "enum": ["yes", "no"], "default": "yes"},
+            "example": "no"
           }
         ],
         "responses": {
@@ -3266,6 +3280,13 @@
             "description": "Refused when yes: no project claims a host or a socket, so what no project claims would be every one: \"no project claims a host or a socket, so what no project claims holds every one: ask this without unclaimed, for everything\". Hosts, Ports and Platform show everything under Everything else, and ask without it. no, the default, is everything.",
             "schema": {"type": "string", "enum": ["yes", "no"], "default": "no"},
             "example": "yes"
+          },
+          {
+            "name": "devices",
+            "in": "query",
+            "description": "Whether to include per-device (disk, interface and mount) series. Defaults to yes; pass no when only host CPU/memory/load/pressure series are needed.",
+            "schema": {"type": "string", "enum": ["yes", "no"], "default": "yes"},
+            "example": "no"
           }
         ],
         "responses": {

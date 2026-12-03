@@ -1,12 +1,27 @@
 """Write the login as the installing user. A retry can only publish identical bytes."""
+import grp
 import hashlib
 import json
 import os
+import pwd
 from pathlib import Path
 import stat
 import subprocess
 import sys
 import tempfile
+
+
+def private_group_write(info):
+    """Group write on the owner's config directory is harmless when the group is the owner's own
+    private group: named for the owner, its primary group, and no other account in it."""
+    try:
+        group, user = grp.getgrgid(info.st_gid), pwd.getpwuid(os.getuid())
+    except KeyError:
+        return 0
+    alone = group.gr_name == user.pw_name and user.pw_gid == info.st_gid \
+        and set(group.gr_mem) <= {user.pw_name} \
+        and not any(p.pw_gid == info.st_gid and p.pw_uid != user.pw_uid for p in pwd.getpwall())
+    return 0o020 if alone else 0
 
 
 def private(path, data):
@@ -68,7 +83,7 @@ def main():
             sys.exit(f"The login directory {path} must be a directory owned by you.")
         path.mkdir(mode=0o700, exist_ok=True)
         info = path.stat()
-        if info.st_uid != os.getuid() or info.st_mode & (0o077 if path == folder else 0o022):
+        if info.st_uid != os.getuid() or info.st_mode & (0o077 if path == folder else 0o022) & ~private_group_write(info):
             sys.exit(f"Check the owner and permissions of {path} before installing the login.")
     if sys.argv[1:] == ["--restore"]:
         saved = json.load(sys.stdin.buffer)

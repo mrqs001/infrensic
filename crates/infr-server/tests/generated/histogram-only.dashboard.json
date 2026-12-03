@@ -91,7 +91,7 @@
     },
     {
       "grid": {
-        "h": 4,
+        "h": 16,
         "w": 8,
         "x": 0,
         "y": 6
@@ -124,10 +124,89 @@
     },
     {
       "grid": {
-        "h": 4,
+        "h": 16,
         "w": 8,
         "x": 8,
         "y": 6
+      },
+      "id": "answered",
+      "options": {
+        "series": [
+          {
+            "label": "answered, 2xx to 4xx",
+            "query": "answered",
+            "state": "fine"
+          },
+          {
+            "label": "failed, 5xx",
+            "query": "failed",
+            "state": "failing"
+          }
+        ],
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "fn": "count_rate",
+          "id": "answered",
+          "kind": "app-series",
+          "name": "http_server_request_duration_ms",
+          "part": "api",
+          "where": [
+            "label.status_code!~5.."
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "count_rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "http_server_request_duration_ms",
+          "part": "api",
+          "where": [
+            "label.status_code=~5.."
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Answered and failed, a second",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 16,
+        "w": 8,
+        "x": 16,
+        "y": 6
+      },
+      "id": "routes",
+      "options": {
+        "limit": 6,
+        "tone": "traffic",
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.route"
+          ],
+          "fn": "count_rate",
+          "id": "by-route",
+          "kind": "app-series",
+          "name": "http_server_request_duration_ms",
+          "part": "api",
+          "window_s": 300
+        }
+      ],
+      "title": "Most used routes",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 16,
+        "w": 8,
+        "x": 0,
+        "y": 22
       },
       "id": "latency",
       "options": {
@@ -176,10 +255,68 @@
     },
     {
       "grid": {
-        "h": 4,
+        "h": 16,
+        "w": 8,
+        "x": 8,
+        "y": 22
+      },
+      "id": "route-latency",
+      "options": {
+        "unit": "ms"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.route"
+          ],
+          "fn": "quantile",
+          "id": "p95",
+          "kind": "app-series",
+          "name": "http_server_request_duration_ms",
+          "part": "api",
+          "q": 0.95,
+          "window_s": 300
+        }
+      ],
+      "title": "p95 by route",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 16,
         "w": 8,
         "x": 16,
-        "y": 6
+        "y": 22
+      },
+      "id": "slowest",
+      "options": {
+        "limit": 6,
+        "slow_above": 1000,
+        "unit": "ms"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.route"
+          ],
+          "fn": "quantile",
+          "id": "by-route",
+          "kind": "app-series",
+          "name": "http_server_request_duration_ms",
+          "part": "api",
+          "q": 0.95,
+          "window_s": 300
+        }
+      ],
+      "title": "Slowest routes, p95",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 16,
+        "w": 12,
+        "x": 0,
+        "y": 38
       },
       "id": "failed",
       "options": {
@@ -221,60 +358,10 @@
     },
     {
       "grid": {
-        "h": 6,
-        "w": 8,
-        "x": 0,
-        "y": 10
-      },
-      "id": "answered",
-      "options": {
-        "series": [
-          {
-            "label": "answered, 2xx to 4xx",
-            "query": "answered",
-            "state": "fine"
-          },
-          {
-            "label": "failed, 5xx",
-            "query": "failed",
-            "state": "failing"
-          }
-        ],
-        "unit": "req/s"
-      },
-      "queries": [
-        {
-          "fn": "count_rate",
-          "id": "answered",
-          "kind": "app-series",
-          "name": "http_server_request_duration_ms",
-          "part": "api",
-          "where": [
-            "label.status_code!~5.."
-          ],
-          "window_s": 60
-        },
-        {
-          "fn": "count_rate",
-          "id": "failed",
-          "kind": "app-series",
-          "name": "http_server_request_duration_ms",
-          "part": "api",
-          "where": [
-            "label.status_code=~5.."
-          ],
-          "window_s": 60
-        }
-      ],
-      "title": "Answered and failed, a second",
-      "type": "timeseries"
-    },
-    {
-      "grid": {
-        "h": 6,
-        "w": 8,
-        "x": 8,
-        "y": 10
+        "h": 16,
+        "w": 12,
+        "x": 12,
+        "y": 38
       },
       "id": "failures",
       "options": {
@@ -322,92 +409,6 @@
       ],
       "title": "Errors by status, a second",
       "type": "timeseries"
-    },
-    {
-      "grid": {
-        "h": 6,
-        "w": 8,
-        "x": 16,
-        "y": 10
-      },
-      "id": "route-latency",
-      "options": {
-        "unit": "ms"
-      },
-      "queries": [
-        {
-          "by": [
-            "label.route"
-          ],
-          "fn": "quantile",
-          "id": "p95",
-          "kind": "app-series",
-          "name": "http_server_request_duration_ms",
-          "part": "api",
-          "q": 0.95,
-          "window_s": 300
-        }
-      ],
-      "title": "p95 by route",
-      "type": "timeseries"
-    },
-    {
-      "grid": {
-        "h": 5,
-        "w": 12,
-        "x": 0,
-        "y": 16
-      },
-      "id": "slowest",
-      "options": {
-        "limit": 6,
-        "slow_above": 1000,
-        "unit": "ms"
-      },
-      "queries": [
-        {
-          "by": [
-            "label.route"
-          ],
-          "fn": "quantile",
-          "id": "by-route",
-          "kind": "app-series",
-          "name": "http_server_request_duration_ms",
-          "part": "api",
-          "q": 0.95,
-          "window_s": 300
-        }
-      ],
-      "title": "Slowest routes, p95",
-      "type": "bars"
-    },
-    {
-      "grid": {
-        "h": 5,
-        "w": 12,
-        "x": 12,
-        "y": 16
-      },
-      "id": "routes",
-      "options": {
-        "limit": 6,
-        "tone": "traffic"
-      },
-      "queries": [
-        {
-          "by": [
-            "label.route"
-          ],
-          "fn": "count_rate",
-          "id": "by-route",
-          "kind": "app-series",
-          "name": "http_server_request_duration_ms",
-          "part": "api",
-          "window_s": 300
-        }
-      ],
-      "title": "Most used routes",
-      "type": "bars"
     }
   ],
   "project": "histogram-only",

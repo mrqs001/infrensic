@@ -17,7 +17,7 @@
 //! so by this one rule; the writer makes no panel of it. A part all of whose evidence is idle, or
 //! that has none, is idle too ([`PartSeen::idle`]): it is drawn with no figure.
 //!
-//! **Incomplete.** When any question of the reading was refused, cut or timed out, `complete` is
+//! **Incomplete.** When discovery is incomplete or no candidate could be checked, `complete` is
 //! false and `said` holds its words. The writer writes nothing from incomplete evidence.
 
 use serde::{Deserialize, Serialize};
@@ -39,15 +39,33 @@ pub struct Evidence {
     pub from_ns: u64,
     /// The window's end, in nanoseconds since the epoch: V, the hour's end.
     pub to_ns: u64,
+    /// True for a reading that checked candidate requests. Older recordings contain discovery alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub probing: bool,
+    /// Query ids whose bound requests had no data, by candidate panel id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub empty: std::collections::BTreeMap<String, Vec<String>>,
+    /// Candidate panels left out because a required question did not answer, and why.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub unchecked: std::collections::BTreeMap<String, String>,
+    /// Earliest project sample in the window. Older recordings only name the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_ns: Option<u64>,
     /// Each part of the project, in the project document's order, every part listed.
     pub parts: Vec<PartSeen>,
     /// The connections between parts on the map in the 5 minutes before `to_ns`.
     pub edges: Vec<EdgeSeen>,
-    /// Whether every question was answered whole. False after any refusal, cut answer or time-out.
+    /// Whether discovery was whole and the landing check could finish at least one candidate, if any.
     pub complete: bool,
     /// What the reading has to say, in sentences: each refusal, cut answer or time-out, and why.
     /// Empty when `complete` and nothing was worth saying.
     pub said: Vec<String>,
+}
+
+impl Evidence {
+    pub(crate) fn unchecked_words(&self) -> impl Iterator<Item = String> + '_ {
+        self.unchecked.iter().map(|(id, why)| format!("left out: {id}, {why}"))
+    }
 }
 
 /// What a part is on the map, as the project document says it.
@@ -84,6 +102,15 @@ pub struct PartSeen {
     pub spans: Option<SpansSeen>,
     /// Its client addresses, read from its lines; `None` when no line held one.
     pub clients: Option<ClientsSeen>,
+    /// Recognised database instruments and restart counters in this part's catalogue.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instruments: Vec<String>,
+    /// Workload fields with measured buckets across every contributor.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resources: Vec<String>,
+    /// First CPU or memory field with all contributors measured at V.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_at_v: Option<String>,
     /// Its GPU metrics, by name.
     pub gpu: Vec<GpuSeen>,
 }
@@ -96,9 +123,9 @@ pub struct HttpCounter {
     /// The metric's name, as stored.
     pub name: String,
     /// Its route label's key: `http.route`, `route` or `http_route`.
-    pub route_key: String,
+    pub route_key: Option<String>,
     /// Its status label's key: `http.response.status_code`, `status_code`, `status` or `code`.
-    pub status_key: String,
+    pub status_key: Option<String>,
     /// The route label's values in the window, by `label-values`: at most 100, in its order.
     pub routes: Vec<String>,
     /// Those of `/healthz /readyz /livez /health /ready /live /ping /metrics` among `routes`, in
@@ -142,6 +169,10 @@ pub struct DurationHistogram {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LogsSeen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_field: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_field: Option<String>,
     /// The lines it sent in the window. Its fields below are read from its newest 1,000.
     pub lines: u64,
     /// The field its lines name their route by: `attr.http.route` or `attr.route`, never a path.
@@ -257,7 +288,7 @@ impl PartSeen {
             && self.logs.as_ref().is_none_or(LogsSeen::idle)
             && self.spans.as_ref().is_none_or(SpansSeen::idle)
             && self.clients.as_ref().is_none_or(ClientsSeen::idle)
-            && self.gpu.iter().all(GpuSeen::idle)
+            && self.gpu.iter().all(GpuSeen::idle) && self.instruments.is_empty() && self.resources.is_empty()
     }
 }
 
@@ -270,18 +301,18 @@ mod tests {
             id: "backend".into(),
             is: PartIs::Workload,
             state: Some("running".into()),
-            counters: vec![HttpCounter { name: "orchard_http_server_requests_total".into(), route_key: "route".into(), status_key: "status_code".into(), routes: vec!["/api/orders".into(), "/healthz".into()], health_routes: vec!["/healthz".into()], increase: 4120.0 }],
+            counters: vec![HttpCounter { name: "orchard_http_server_requests_total".into(), route_key: Some("route".into()), status_key: Some("status_code".into()), routes: vec!["/api/orders".into(), "/healthz".into()], health_routes: vec!["/healthz".into()], increase: 4120.0 }],
             histograms: vec![DurationHistogram { name: "orchard_http_server_request_duration_seconds".into(), unit: DurationUnit::S, route_key: Some("route".into()), status_key: None, count: 4120.0, p95: Some(0.21) }],
-            logs: Some(LogsSeen { lines: 41_915, route_field: Some("attr.route".into()), duration_field: Some(DurationField { field: "attr.duration_ms".into(), unit: DurationUnit::Ms }), event_name: Some("http_request_completed".into()) }),
+            logs: Some(LogsSeen { status_field: None, level_field: None, lines: 41_915, route_field: Some("attr.route".into()), duration_field: Some(DurationField { field: "attr.duration_ms".into(), unit: DurationUnit::Ms }), event_name: Some("http_request_completed".into()) }),
             spans: Some(SpansSeen { traces: 10 }),
             clients: Some(ClientsSeen { field: "attr.client.address".into(), distinct: 31, geo_field: None }),
-            gpu: vec![],
+            instruments: vec![], resources: vec![], resource_at_v: None, gpu: vec![],
         }
     }
 
     #[test]
     fn evidence_is_a_file() {
-        let evidence = Evidence { project: "orchard".into(), project_version: 1, k: 72_834, from_ns: 1_795_793_590_000_000_000, to_ns: 1_795_797_190_000_000_000, parts: vec![backend()], edges: vec![EdgeSeen { from_part: "frontend".into(), to_part: "backend".into(), connections: 12 }], complete: true, said: vec![] };
+        let evidence = Evidence { probing: false, empty: Default::default(), unchecked: Default::default(), first_ns: None, project: "orchard".into(), project_version: 1, k: 72_834, from_ns: 1_795_793_590_000_000_000, to_ns: 1_795_797_190_000_000_000, parts: vec![backend()], edges: vec![EdgeSeen { from_part: "frontend".into(), to_part: "backend".into(), connections: 12 }], complete: true, said: vec![] };
         let text = serde_json::to_string_pretty(&evidence).unwrap();
         assert!(text.contains("\"is\": \"workload\"") && text.contains("\"unit\": \"ms\"") && text.contains("\"geo_field\": null"), "{text}");
         assert_eq!(serde_json::from_str::<Evidence>(&text).unwrap(), evidence);
@@ -307,7 +338,7 @@ mod tests {
         // Ten is not idle; a part with nothing at all is.
         quiet.spans = Some(SpansSeen { traces: 10 });
         assert!(!quiet.idle());
-        let nothing = PartSeen { id: "db".into(), is: PartIs::None, state: None, counters: vec![], histograms: vec![], logs: None, spans: None, clients: None, gpu: vec![] };
+        let nothing = PartSeen { id: "db".into(), is: PartIs::None, state: None, counters: vec![], histograms: vec![], logs: None, spans: None, clients: None, instruments: vec![], resources: vec![], resource_at_v: None, gpu: vec![] };
         assert!(nothing.idle());
     }
 }

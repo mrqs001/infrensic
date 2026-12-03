@@ -41,12 +41,20 @@ struct Gate {
     go: tokio::sync::Semaphore,
 }
 
+/// One read of pg_up never answers. The test can move the clock once the other metric has answered.
+#[derive(Default)]
+struct SlowMetrics {
+    stalled: tokio::sync::Notify,
+    answered: tokio::sync::Notify,
+}
+
 /// A store as it is, but for the generator's next save of a dashboard: held at a gate until the
 /// test lets it go, or failed as a database that does not answer.
 struct Held<S> {
     inner: S,
     gate: std::sync::Mutex<Option<Arc<Gate>>>,
     fail: AtomicBool,
+    slow_metrics: Option<SlowMetrics>,
 }
 
 impl Gate {
@@ -58,7 +66,7 @@ impl Gate {
 
 impl<S> Held<S> {
     fn new(inner: S) -> Held<S> {
-        Held { inner, gate: Default::default(), fail: AtomicBool::new(false) }
+        Held { inner, gate: Default::default(), fail: AtomicBool::new(false), slow_metrics: None }
     }
 
     /// Holds the generator's next save of a dashboard.
@@ -200,6 +208,15 @@ impl<S: Store> Store for Held<S> {
         self.inner.app_metric_names(tenant, from_ns, to_ns, k, sources).await
     }
     async fn read_points(&self, tenant: &str, q: &PointsRead) -> Result<Result<Vec<infr_server::app_metrics::Stream>, String>, StoreError> {
+        if let Some(slow) = &self.slow_metrics {
+            if q.names.iter().any(|form| form.name == "pg_up") {
+                slow.stalled.notify_one();
+                return std::future::pending().await;
+            }
+            let answer = self.inner.read_points(tenant, q).await;
+            slow.answered.notify_one();
+            return answer;
+        }
         self.inner.read_points(tenant, q).await
     }
     async fn read_logs(&self, tenant: &str, q: &infr_server::app_logs::LogsRead) -> Result<Result<Vec<infr_server::app_logs::LogLine>, String>, StoreError> {
@@ -284,7 +301,7 @@ async fn e1<S: Store>(store: &S, sender: &Sender) {
 /// E2's addition: `http_server_request_duration_seconds`, 100 observations from 40 s to 200 s.
 async fn e2<S: Store>(store: &S, sender: &Sender) {
     let api = [("service.name", "api")];
-    send(store, sender, Signal::Metrics, common::histogram_request(&api, "http_server_request_duration_seconds", &common::BOUNDS, wall(30), &[(wall(40), vec![0; 6]), (wall(200), vec![0, 95, 5, 0, 0, 0])])).await;
+    send(store, sender, Signal::Metrics, common::histogram_request(&api, "http_server_request_duration_seconds", &common::BOUNDS, wall(30), &[(wall(40), vec![0; 6]), (wall(200), vec![0, 95, 5, 0, 0, 0]), (wall(295), vec![0, 96, 6, 0, 0, 0])])).await;
 }
 
 /// Twelve lines of postgres, from a sender of no project, a minute ago: in the hour before V at
@@ -347,6 +364,46 @@ fn by_another(answer: &Value) -> Value {
 /// The note of a version the generator wrote from evidence read at K `k`.
 fn note_at(k: &Value) -> String {
     format!("made from what the project sent, at K {}", k.as_u64().unwrap())
+}
+
+async fn unanswered_panel<S: Store + Registry>(inner: S) {
+    let store = Arc::new(Held { slow_metrics: Some(SlowMetrics::default()), ..Held::new(inner) });
+    let t = tenant("t-slow-check");
+    let app = app(&store, &t);
+    made(&app, SHOP).await;
+    let own = sender_of(&*store, &t, "shop-in", 0x8001, "", Some("shop")).await;
+    for name in ["pg_database_size_bytes", "pg_up"] {
+        send(&*store, &own, Signal::Metrics, common::gauge_request(&[("service.name", "api")], name, &[(wall(295), 1.)])).await;
+    }
+    let mut run = tokio::spawn({
+        let app = app.clone();
+        async move { generate(&app, "shop", &window()).await }
+    });
+    let slow = store.slow_metrics.as_ref().unwrap();
+    tokio::select! {
+        _ = async { tokio::join!(slow.stalled.notified(), slow.answered.notified()); } => {}
+        result = &mut run => panic!("generation ended before both checks: {result:?}"),
+    }
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(20)).await;
+    tokio::time::resume();
+    let (status, body) = run.await.unwrap();
+    assert_eq!((status, body["version"].as_u64()), (StatusCode::OK, Some(2)), "{body}");
+    assert!(body["left_out"].as_array().unwrap().contains(&json!("left out: database-up, its check did not answer within 20 s")), "{body}");
+    let (_, doc) = landing(&app, "shop", 2).await;
+    assert!(ids(&doc).contains(&"database-size".into()), "{doc}");
+    assert!(!ids(&doc).contains(&"database-up".into()), "{doc}");
+}
+
+#[tokio::test]
+async fn an_unanswered_panel_is_named_and_the_others_are_written() {
+    unanswered_panel(MemoryStore::default()).await;
+}
+
+#[tokio::test]
+async fn sql_an_unanswered_panel_is_named_and_the_others_are_written() {
+    let Some(store) = common::sql_store().await else { return };
+    unanswered_panel(store).await;
 }
 
 // ---- At creation. ----
@@ -420,7 +477,7 @@ async fn sql_creation_never_fails_because_of_the_generator() {
     creation_never_fails(Arc::new(Held::new(store)), &tenant("t-never")).await;
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn creations_run_ends_within_its_ten_seconds_when_the_request_is_dropped() {
     // The generator's save at creation is held, and the request that made the project is dropped
     // meanwhile: the run still ends at its deadline, and writes nothing after it.
@@ -434,6 +491,8 @@ async fn creations_run_ends_within_its_ten_seconds_when_the_request_is_dropped()
         async move { ask(&app, "PUT", "/v1/projects/shop", &[BEARER, ("if-none-match", "*")], SHOP).await }
     });
     gate.reached().await;
+    // Parallel readers share the store question semaphore. Freeze time only once the save waits.
+    tokio::time::pause();
     making.abort();
     tokio::time::sleep(infr_server::api_projects::AT_CREATION + std::time::Duration::from_secs(1)).await;
     gate.go.add_permits(1);
@@ -523,7 +582,8 @@ async fn union<S: Store + Registry>(store: Arc<S>, tenant: &str) {
     let (_, v2) = landing(&app, "shop", 2).await;
     assert_eq!(first["panels"].as_u64(), Some(ids(&v2).len() as u64));
     let rows = history(&app, "shop").await;
-    assert_eq!((rows[1].1.as_str(), rows[1].2.clone()), ("infrensic", note_at(&first["k"])), "{rows:?}");
+    assert_eq!(rows[1].1, "infrensic");
+    assert!(rows[1].2.starts_with(&note_at(&first["k"])) && rows[1].2.contains("default 15m") && rows[1].2.contains("No HTTP error panel"), "{rows:?}");
 
     // E2: a new histogram. Asked the same on the same server within a minute, the last answer.
     e2(&*store, &own).await;
@@ -540,7 +600,7 @@ async fn union<S: Store + Registry>(store: Arc<S>, tenant: &str) {
     let (before, after) = (ids(&v2), ids(&v3));
     assert!(before.iter().all(|id| after.contains(id)), "a panel the generator made is kept: {before:?} {after:?}");
     let added: Vec<&String> = after.iter().filter(|id| !before.contains(id)).collect();
-    assert!(!added.is_empty() && added.iter().all(|id| id.contains("latency")), "only latency is new: {added:?}");
+    assert_eq!(added, ["flow", "latency"], "the new percentile also gives the drawing a figure at V");
     assert_eq!(state(&app, "shop").await["starter"], json!({ "slug": "overview", "version": 3, "made": "from evidence" }));
 
     // E2 again, on another server: unchanged, and nothing is written.
@@ -678,4 +738,168 @@ async fn the_route_refuses_in_words_and_writes_nothing_from_incomplete_evidence(
     assert_eq!(body["none"], "what the project sent could not all be read, and nothing is written from part of it: the routes of http_server_requests_total of part api were cut at 100: its health routes may be among the rest", "{body}");
     assert_eq!(history(&app, "shop").await.len(), 1);
     assert_eq!(state(&app, "shop").await["starter"]["made"], "with the project");
+}
+
+async fn measured_landing<S: Store + Registry>(store: Arc<S>, tenant: &str) {
+    let app = app(&store, tenant);
+    let mut project: Value = serde_json::from_str(SHOP).unwrap();
+    project["parts"].as_array_mut().unwrap().push(json!({"id":"front","title":"Front end","source":{"service.name":"sender-ui"}}));
+    made(&app, &project.to_string()).await;
+    let sender = sender_of(&*store, tenant, "shop-in", 0x8003, "", Some("shop")).await;
+    e1(&*store, &sender).await;
+    for route in ["/one", "/two", "/three", "/four", "/five", "/six"] {
+        send(
+            &*store,
+            &sender,
+            Signal::Metrics,
+            common::counter_request(
+                &[("service.name", "api")],
+                "http_server_requests_total",
+                &[("http.route", route), ("http.response.status_code", "200")],
+                wall(30),
+                &[(wall(70), 0.0), (wall(295), 2.0)],
+            ),
+        )
+        .await;
+    }
+    let pg = [("service.name", "postgres")];
+    send(&*store, &sender, Signal::Metrics, common::gauge_request(&pg, "pg_stat_database_numbackends", &[(wall(70), 8.0), (wall(120), 9.0)])).await;
+    for (name, value) in [("pg_database_size_bytes", 4096.0), ("pg_up", 1.0)] {
+        send(&*store, &sender, Signal::Metrics, common::gauge_request(&pg, name, &[(wall(70), value), (wall(295), value)])).await;
+    }
+    let lines: Vec<_> = (0..12).map(|i| (wall(120 + i), vec![("level", "error"), ("status_code", "503")])).collect();
+    send(&*store, &sender, Signal::Logs, common::lines_request(&[("service.name", "api")], &lines)).await;
+    send(&*store, &sender, Signal::Logs, common::lines_request(&[("service.name", "sender-ui")], &[(wall(110), vec![("level", "ERROR")])])).await;
+    for name in ["pg_stat_database_blks_hit", "pg_stat_database_blks_read", "pg_stat_database_xact_commit", "pg_stat_database_deadlocks"] {
+        send(&*store, &sender, Signal::Metrics, common::counter_request(&pg, name, &[], wall(30), &[(wall(60), 0.0), (wall(130), 10.0), (wall(295), 15.0)]))
+            .await;
+    }
+    let (_, generated) = generate(&app, "shop", &window()).await;
+    let (_, doc) = landing(&app, "shop", generated["version"].as_u64().unwrap()).await;
+    let panels = doc["panels"].as_array().unwrap();
+    assert!(panels.iter().all(|p| p["id"] != "failed"), "no series with 5xx");
+    assert!(panels.iter().any(|p| p["queries"][0]["by"] == json!(["attr.status_code"])), "errors reported by logs");
+    assert!(panels.iter().any(|p| p["queries"][0]["name"] == "pg_stat_database_numbackends"), "exporter source");
+    for id in ["log-rates", "log-errors", "database-cache-1", "database-transactions", "database-deadlocks", "database-size", "database-up"] {
+        assert!(ids(&doc).contains(&id.to_string()), "{id} missing from {:?}", ids(&doc));
+    }
+    let preview = ask(&app, "GET", &format!("/v1/projects/shop/generated?{}", window()), &[BEARER], "").await.json();
+    assert_eq!(preview["document"], doc);
+    if std::env::var("INFR_BLESS").as_deref() == Ok("1") && tenant.starts_with("t-measured-") {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/generated");
+        for (kind, v) in [("project", &project), ("evidence", &preview["evidence"]), ("dashboard", &doc)] {
+            std::fs::write(root.join(format!("mixed.{kind}.json")), serde_json::to_string_pretty(v).unwrap() + "\n").unwrap();
+        }
+    }
+    if !std::env::var("INFR_BLESS").is_ok_and(|v| v == "1") {
+        let expected: Value = serde_json::from_str(include_str!("generated/mixed.dashboard.json")).unwrap();
+        assert_eq!(doc, expected);
+    }
+    send(
+        &*store,
+        &sender,
+        Signal::Metrics,
+        common::counter_request(&pg, "http_requests_total", &[("status", "502")], wall(30), &[(wall(70), 0.0), (wall(150), 3.0), (wall(295), 4.0)]),
+    )
+    .await;
+    let secondary = ask(&app, "GET", &format!("/v1/projects/shop/generated?{}", window()), &[BEARER], "").await.json();
+    assert!(ids(&secondary["document"]).contains(&"failures".to_string()), "a quieter part reported HTTP failures");
+    // The first sample is forty or forty-five minutes into the hour we read.
+    let first = wall(40);
+    for (offset, preset) in [(40, "1h"), (45, "15m")] {
+        let from = first - offset * 60_000_000_000;
+        let to = from + 3_600_000_000_000;
+        let hour = ask(&app, "GET", &format!("/v1/projects/shop/generated?from={from}&to={to}"), &[BEARER], "").await.json();
+        assert_eq!(hour["evidence"]["first_ns"], first);
+        assert_eq!(hour["document"]["time"]["default"], preset);
+    }
+    assert_eq!(doc["time"]["default"], "15m");
+}
+
+#[tokio::test]
+async fn landing_reads_the_queries_it_writes() {
+    measured_landing(Arc::new(MemoryStore::default()), &tenant("t-measured")).await;
+}
+
+
+#[tokio::test]
+async fn sql_landing_reads_the_queries_it_writes() {
+    let Some(store) = common::sql_store().await else { return };
+    measured_landing(Arc::new(store), &tenant("t-measured")).await;
+}
+
+async fn workload_landing<S: Store + Registry>(store: Arc<S>, tenant: &str) {
+    let host = common::host_one(&*store, tenant).await;
+    let app = app(&store, tenant);
+    let workload = json!({"authority":format!("host:{:032x}",1),"namespace":"shop","kind":"K8s","name":"backend"});
+    let project = json!({"schema":"infrensic.project/1","name":"sample","title":"Sample","parts":[{"id":"api","title":"Application","workload":workload},{"id":"queue"}],"landing":"overview"});
+    made(&app, &project.to_string()).await;
+    let answer = ask(&app, "GET", &format!("/v1/projects/sample/generated?from={}&to={}", host.wall(0.0), host.wall(120.0)), &[BEARER], "").await.json();
+    let doc = &answer["document"];
+    assert_eq!(answer["evidence"]["complete"], true, "{answer}");
+    let panels = doc["panels"].as_array().expect("host samples made a landing");
+    let cpu = panels.iter().find(|p| p["id"] == "cpu").unwrap();
+    assert_eq!(cpu["queries"][0]["workload"], workload);
+    let flow = panels.iter().find(|p| p["id"] == "flow").unwrap();
+    assert_eq!(flow["options"]["parts"][0]["figures"][0]["value"]["field"], "cpu_cores");
+    assert!(!ids(doc).contains(&"restarts".into()));
+    let authority = format!("host:{:032x}", 1);
+    let sender = sender_of(&*store, tenant, "resources", 0x8004, &authority, Some("sample")).await;
+    let resource = [("service.name", "worker"), ("k8s.namespace.name", "shop"), ("k8s.pod.name", "backend-1")];
+    send(
+        &*store,
+        &sender,
+        Signal::Metrics,
+        common::counter_request(
+            &resource,
+            "kube_pod_container_status_restarts_total",
+            &[],
+            host.wall(10.0),
+            &[(host.wall(25.0), 0.0), (host.wall(52.0), 1.0), (host.wall(110.0), 2.0)],
+        ),
+    )
+    .await;
+    let updated = ask(&app, "GET", &format!("/v1/projects/sample/generated?from={}&to={}", host.wall(0.0), host.wall(120.0)), &[BEARER], "").await.json();
+    assert!(ids(&updated["document"]).contains(&"restarts".into()), "{updated}");
+}
+
+#[tokio::test]
+async fn a_workload_with_samples_has_a_resources_row_and_a_figure() {
+    workload_landing(Arc::new(MemoryStore::default()),&tenant("t-host-landing")).await;
+}
+
+#[tokio::test]
+async fn sql_a_workload_with_samples_has_a_resources_row_and_a_figure() {
+    let Some(store) = common::sql_store().await else { return };
+    workload_landing(Arc::new(store),&tenant("t-host-landing")).await;
+}
+
+
+#[tokio::test]
+async fn status_only_metrics_and_span_errors_are_checked() {
+    use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
+    use opentelemetry_proto::tonic::trace::v1::Status;
+    use prost::Message;
+    let store = Arc::new(MemoryStore::default());
+    let t = tenant("t-error-sources");
+    let app = app(&store, &t);
+    made(&app, SHOP).await;
+    let sender = sender_of(&*store, &t, "shop-in", 0x8003, "", Some("shop")).await;
+    let source = [("service.name", "api")];
+    let span = common::spans_request(&source, "00000000000000000000000000000001", &[(1, None, wall(50), 100)]);
+    let mut body = ExportTraceServiceRequest::decode(span.as_slice()).unwrap();
+    body.resource_spans[0].scope_spans[0].spans[0].status = Some(Status { code: 2, ..Default::default() });
+    send(&*store, &sender, Signal::Traces, body.encode_to_vec()).await;
+    let uri = format!("/v1/projects/shop/generated?{}", window());
+    let a = ask(&app, "GET", &uri, &[BEARER], "").await.json();
+    assert!(ids(&a["document"]).contains(&"failed-traces-0".into()), "{a}");
+    send(
+        &*store,
+        &sender,
+        Signal::Metrics,
+        common::counter_request(&source, "http_requests_total", &[("status", "500")], wall(30), &[(wall(50), 0.0), (wall(150), 20.0), (wall(290), 40.0)]),
+    )
+    .await;
+    let a = ask(&app, "GET", &uri, &[BEARER], "").await.json();
+    assert!(ids(&a["document"]).contains(&"failures".into()) && !ids(&a["document"]).contains(&"failed-traces-0".into()), "{a}");
 }

@@ -152,7 +152,7 @@ test("each kind is asked by its own binding, with the token", async ({ page, con
   expect(asked.map((a) => a.url.pathname + a.url.search)).toEqual([
     `/v1/app/series?name=requests_total&fn=rate&from=${F}&to=${V}&k=7&project=standin&project_version=2&step_s=15`,
     `/v1/app/logs/stats?agg=count&from=${F}&to=${V}&k=7&project=standin&project_version=2`,
-    `/v1/metrics?authority=cluster%3Alab&kind=K8s&namespace=shop&name=backend&from=${F}&to=${V}&k=7&project=standin&project_version=2&members_at=${V}`,
+    `/v1/metrics?authority=cluster%3Alab&kind=K8s&namespace=shop&name=backend&from=${F}&to=${V}&k=7&project=standin&project_version=2&members_at=${V}&hosts=no&devices=no`,
     `/v1/metrics/host?producers=0123456789abcdef0123456789abcdef&from=${F}&to=${V}&k=7`,
   ]);
   for (const a of asked) expect(a.headers.authorization).toBe("Bearer test-token");
@@ -630,7 +630,7 @@ async function work(page: Page): Promise<number[]> {
   return ((await page.locator(".board").getAttribute("data-work")) ?? "").split("/").map(Number);
 }
 
-test("the board stays within its bounds: 6 in flight, 256 waiting", async ({ page, context }) => {
+test("the board stays within its bounds: 12 in flight, 256 waiting", async ({ page, context }) => {
   // 100 panels of three questions each: 300 distinct.
   const panels = Array.from({ length: 100 }, (_, i) =>
     stat(`p${i}`, { x: (i % 4) * 6, y: Math.floor(i / 4) * 2, w: 6, h: 2 }, {
@@ -652,7 +652,7 @@ test("the board stays within its bounds: 6 in flight, 256 waiting", async ({ pag
   await open(page, heldAt(1));
   await expect(page.locator("[data-panel][data-drawn=yes]")).toHaveCount(100, { timeout: 15_000 });
   await expect.poll(() => work(page)).toEqual([0, 0, 256, expect.any(Number)]);
-  expect(most).toBeLessThanOrEqual(6);
+  expect(most).toBeLessThanOrEqual(12);
   expect(world.asked.filter(data)).toHaveLength(256);
   // The last 44 in grid order found no room, and say so where their figures would be.
   await expect(page.locator("[data-figure]", { hasText: "This dashboard asks more than 256 questions at once: this one was not asked." })).toHaveCount(44);
@@ -674,10 +674,10 @@ test("a refresh drops the questions of the refresh before it from the queue", as
   await page.clock.install({ time: new Date("2027-01-15T09:00:00Z") });
   await page.clock.pauseAt(new Date("2027-01-15T09:00:01Z"));
   await open(page, "?view=board&project=standin");
-  // 6 in flight, and the other 204 wait.
-  await expect.poll(() => work(page)).toEqual([6, 204, 0, 0]);
+  // 12 in flight, and the other 198 wait.
+  await expect.poll(() => work(page)).toEqual([12, 198, 0, 0]);
   const before = world.asked.filter(data).length;
-  expect(before).toBe(6);
+  expect(before).toBe(12);
   world.end = 4250n;
   await page.clock.runFor(30_000);
   await expect(page.locator("[data-panel][data-drawn=yes]")).toHaveCount(70, { timeout: 15_000 });

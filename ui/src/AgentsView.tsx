@@ -13,7 +13,7 @@ const latest = (points: MetricPoint[] | undefined) => [...(points ?? [])].revers
 function HostNow({ producer, frame }: { producer: string; frame: ExploreFrame }) {
   // Asked of the scope's hosts, as every host question is: of everything under Everything else.
   const asked = useAnswer(
-    (signal) => get<HostMetricsAnswer>("/v1/metrics/host", { producers: producer, from: frame.v - TEN_MINUTES, to: frame.v, k: frame.k, ...hostParams(frame.scope, frame) }, signal),
+    (signal) => get<HostMetricsAnswer>("/v1/metrics/host", { producers: producer, from: frame.v - TEN_MINUTES, to: frame.v, k: frame.k, devices: "no", ...hostParams(frame.scope, frame) }, signal),
     `host now ${producer} ${frame.what}`,
     frame.refresh,
   );

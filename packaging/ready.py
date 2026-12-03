@@ -9,6 +9,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import doctor
+import runtime
 
 
 def clickhouse():
@@ -26,8 +27,9 @@ def clickhouse():
 
 def postgres():
     # The image's temporary bootstrap postmaster only accepts Unix sockets.
-    return subprocess.run(["docker", "exec", "infrensic-postgres", "pg_isready", "-q",
-                           "-h", "127.0.0.1", "-d", "infrensic", "-U", "infrensic"],
+    obj = doctor.database_container("postgres")
+    return subprocess.run(runtime.command(obj, "exec", obj["Id"], "pg_isready", "-q",
+                           "-h", "127.0.0.1", "-d", "infrensic", "-U", "infrensic"),
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 

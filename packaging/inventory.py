@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 
+import runtime
 import server as s
 
 
@@ -41,9 +42,10 @@ def validate(state):
     same(state["paths"], [s.CLI, "/run/infrensic-install.lock"], "paths")
     same([state["release_manifest"]], [s.CURRENT / "SHA256SUMS"], "release manifest")
     if agent:
-        if set(state) & {"account", "group", "network", "containers", "images", "owner_files", "owner_dir"}:
+        if set(state) & {"runtime", "account", "group", "network", "containers", "images", "owner_files", "owner_dir"}:
             raise ValueError("An agent inventory claims server resources.")
         return
+    runtime.recorded(state)
     if not re.fullmatch("[0-9a-f]{32}", state["install_id"]):
         raise ValueError("Invalid installation ID.")
     if state["account"] != "infrensic" or state["group"] != "infrensic" or state["network"] != "infrensic":
@@ -59,14 +61,15 @@ def validate(state):
         if not re.fullmatch(re.escape(repo) + "@sha256:[0-9a-f]{64}", image):
             raise ValueError("An inventory image has no matching digest.")
     if not set(state["pulled_images"]) <= set(state["images"].values()):
-        raise ValueError("The inventory claims another Docker image.")
+        raise ValueError("The inventory claims another database image.")
 
 
 def files(state, releases):
     for name in state["units"]:
         path = s.UNITS / name
         if s.exists(path) and (not stat.S_ISREG(path.lstat().st_mode) or not any(
-                (r/"units"/name).is_file() and (r/"units"/name).read_bytes() == path.read_bytes() for r in releases)):
+                source.is_file() and source.read_bytes() == path.read_bytes()
+                for source in (runtime.unit_file(r, state, name) for r in releases))):
             raise ValueError(f"The unit at {path} has changed. Check its owner before continuing.")
     for name in state["enabled_units"]:
         path = s.UNITS / name
@@ -79,28 +82,38 @@ def files(state, releases):
 def docker_objects(state):
     if "network" not in state:
         return []
-    s.run("docker", "info", stdout=subprocess.DEVNULL)
     found = []
     for kind, name in [("network", state["network"]), *(("container", n) for n in state["containers"])]:
-        result = subprocess.run(["docker", kind, "inspect", name], capture_output=True)
-        if result.returncode:
-            if b"not found" in result.stderr.lower() or b"no such" in result.stderr.lower():
-                continue
-            raise ValueError(f"Cannot establish ownership of Docker {kind} {name}.")
-        item, = json.loads(result.stdout)
-        labels = (item if kind == "network" else item["Config"]).get("Labels") or {}
-        if labels.get(s.LABEL) != state["install_id"]:
-            raise ValueError(f"Docker {kind} {name} belongs to another installation.")
+        item = runtime.inspect(state, kind, name)
+        if item is None:
+            continue
+        if runtime.labels(item, kind).get(s.LABEL) != state["install_id"]:
+            raise ValueError(f"{kind.capitalize()} {name} belongs to another installation.")
         if kind == "container":
             short = name.removeprefix("infrensic-")
             repo = "postgres" if short == "postgres" else "clickhouse/clickhouse-server"
-            if item["Config"]["Image"] != state["images"][repo] or not any(
+            if not runtime.pinned(state, item, state["images"][repo]) or not any(
                     mount["Type"] == "bind" and mount["Source"] == str(s.DATA/short) for mount in item["Mounts"]):
-                raise ValueError(f"Docker container {name} has a different image or data directory.")
-        if kind == "network" and any(v["Name"] not in state["containers"] for v in item["Containers"].values()):
+                raise ValueError(f"Database container {name} has a different image or data directory.")
+        if kind == "network" and any(member not in state["containers"] for member in runtime.members(state, item)):
             raise ValueError(f"Another container is attached to network {name}.")
         found.append((kind, item["Id"]))
     return found
+
+
+def remove_image(state, pin):
+    ref = runtime.image(state, pin)
+    obj = runtime.inspect(state, "image", ref)
+    if obj is None:
+        return
+    # Podman shares immutable registry images. A pull alone does not label one as ours.
+    options = []
+    if runtime.recorded(state) == "podman":
+        if runtime.labels(obj, "image").get(s.LABEL) != state["install_id"]:
+            return
+        options = ["--no-prune"]
+    if not subprocess.check_output(runtime.command(state, "ps", "-aq", "--filter", "ancestor="+ref)).strip():
+        s.run(*runtime.command(state, "image", "rm", *options, ref))
 
 
 def no_mounts(trees):
@@ -239,9 +252,7 @@ def uninstall(purge):
             if s.exists(s.SERVER/"api-tokens"):
                 remove_login(state, pwd.getpwnam(state["settings"]["owner"]))
             for image in state["pulled_images"]:
-                if s.inspect("image", image, "{{.Id}}") and not subprocess.check_output(
-                        ["docker", "ps", "-aq", "--filter", "ancestor="+image]).strip():
-                    s.run("docker", "image", "rm", image)
+                remove_image(state, image)
             if service:
                 s.run("userdel", state["account"])
             if subprocess.run(["getent", "group", state["group"]], stdout=subprocess.DEVNULL).returncode == 0:
@@ -282,7 +293,7 @@ def remove_units(state, agent):
     for enabled in state["enabled_units"]:
         (s.UNITS / enabled).unlink(missing_ok=True)
     for kind, ident in reversed(docker_objects(state)):
-        s.run("docker", kind, "rm", ident, stdout=subprocess.DEVNULL)
+        s.run(*runtime.command(state, kind, "rm", ident), stdout=subprocess.DEVNULL)
     for unit in state["units"]:
         (s.UNITS / unit).unlink(missing_ok=True)
     s.run("systemctl", "daemon-reload")

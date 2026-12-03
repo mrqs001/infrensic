@@ -569,8 +569,8 @@ test("a data route that does not take the token stops the board", async ({ page,
   await expect(page.getByRole("alert")).toHaveText("The server did not take this page's token. Run infr-server ui-link again and open the new address.");
   await expect(page.locator("[data-panel]")).toHaveCount(0);
   await page.waitForTimeout(800);
-  // Nothing more is asked once one is refused.
-  expect(world.asked.filter(data).length).toBeLessThanOrEqual(6);
+  // Nothing more is asked once one is refused (up to BOUNDS.inFlight = 12 may start in the first burst).
+  expect(world.asked.filter(data).length).toBeLessThanOrEqual(12);
   await expect(page.locator("[data-panel]")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveText("The server did not take this page's token. Run infr-server ui-link again and open the new address.");
   expect(await violations(page)).toEqual([]);

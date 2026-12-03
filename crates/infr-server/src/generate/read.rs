@@ -17,10 +17,10 @@
 //!   for each GPU metric, its maximum; its newest 1,000 lines, and its lines and distinct client
 //!   addresses counted; its traces, asked with a limit of 10.
 //!
-//! **Evidence is what was measured, or it is absent.** A question refused, cut, or not answered
-//! within the reading's time makes the evidence incomplete, with its words in `said`; what it
-//! would have said is left out, never guessed. Past [`MAX_QUESTIONS`] or [`MAX_TIME`], nothing
-//! more is asked. Idle evidence is recorded with its numbers, as `evidence.rs`'s one rule judges it.
+//! **Evidence is what was measured, or it is absent.** A discovery question refused, cut, or
+//! unanswered within [`MAX_TIME`] makes the evidence incomplete, with its words in `said`.
+//! Panel checks have their own deadline and share discovery's [`MAX_QUESTIONS`]. Idle evidence
+//! is recorded with its numbers, as `evidence.rs`'s one rule judges it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -35,8 +35,8 @@ use crate::store::{Registry, Store};
 
 /// At most this many questions are asked for one reading.
 pub const MAX_QUESTIONS: usize = 60;
-/// A reading asks nothing after this long.
-pub const MAX_TIME: Duration = Duration::from_secs(10);
+/// Discovery asks nothing after this long.
+pub const MAX_TIME: Duration = Duration::from_secs(30);
 /// A part's newest lines, of which its fields are read.
 pub const NEWEST_LINES: usize = 1_000;
 /// At most this many route values of a counter.
@@ -51,7 +51,7 @@ pub const NUMERIC_SHARE: f64 = 0.9;
 /// A route label's keys, the first a metric has first.
 const ROUTE_KEYS: [&str; 3] = ["http.route", "route", "http_route"];
 /// A status label's keys, the first a metric has first.
-const STATUS_KEYS: [&str; 4] = ["http.response.status_code", "status_code", "status", "code"];
+const STATUS_KEYS: [&str; 7] = ["http.response.status_code", "http.status_code", "status_code", "http_response_status_code", "http_status_code", "status", "code"];
 /// The routes that are a health check's, in the order `HttpCounter::health_routes` gives them.
 const HEALTH_ROUTES: [&str; 8] = ["/healthz", "/readyz", "/livez", "/health", "/ready", "/live", "/ping", "/metrics"];
 /// A line's duration attributes, the first that qualifies taken.
@@ -106,9 +106,9 @@ fn times_http_requests(name: &str) -> bool {
 ///
 /// Never an error: a project that cannot be read gives evidence with no part, incomplete, and
 /// its words.
-pub(crate) async fn evidence<S: Store + Registry>(api: &Api<S>, project: &str, from_ns: u64, to_ns: u64, k: u64) -> Evidence {
+pub(crate) async fn evidence<S: Store + Registry>(api: &std::sync::Arc<Api<S>>, headers: &axum::http::HeaderMap, kept: Option<&Value>, project: &str, from_ns: u64, to_ns: u64, k: u64) -> Evidence {
     let began = tokio::time::Instant::now();
-    let unread = |k: u64, why: String| Evidence { project: project.to_string(), project_version: 0, k, from_ns, to_ns, parts: vec![], edges: vec![], complete: false, said: vec![why] };
+    let unread = |k: u64, why: String| Evidence { probing: false, empty: Default::default(), unchecked: Default::default(), first_ns: None, project: project.to_string(), project_version: 0, k, from_ns, to_ns, parts: vec![], edges: vec![], complete: false, said: vec![why] };
     let read = async {
         let (version, doc) = crate::api_projects::project_at(api, project, None).await?;
         let k = crate::api::k_for(api, Some(k)).await?;
@@ -120,8 +120,16 @@ pub(crate) async fn evidence<S: Store + Registry>(api: &Api<S>, project: &str, f
         Ok(Ok(found)) => found,
     };
     let asker = Questions { api, project: &doc, workload: None };
-    let mut e = read_with(&asker, Window { name: project, version, from_ns, to_ns, k }, &doc, began).await;
+    let mut reading = Reading { asker: &asker, began, asked: 0, stopped: false, complete: true, said: Vec::new() };
+    let mut e = discover(&mut reading, Window { name: project, version, from_ns, to_ns, k }, &doc).await;
     past_retention(api, &mut e);
+    if e.complete {
+        e.probing = true;
+        if let Err(why) = super::check::panels(api, headers, &mut e, &doc, kept, MAX_QUESTIONS - reading.asked).await {
+            e.complete = false;
+            e.said.push(why);
+        }
+    }
     e
 }
 
@@ -276,7 +284,7 @@ impl<S: Store + Registry> Asker for Questions<'_, S> {
                 let read_from = from.saturating_sub(window_ns.max(step_ns)).saturating_sub(crate::api::LOOKBEHIND_NS);
                 let _turn = turn().await?;
                 let chosen = or_words(chosen_sources(api, &q, asking.as_ref(), s.workload.as_ref(), (read_from, to), k).await).await?;
-                let read = crate::store::PointsRead { names, name_pattern, wheres: s.wheres.clone(), ors: s.ors.clone(), sources: chosen.sources, from_ns: read_from, to_ns: to, k, max_points: None, max_bytes: None };
+                let read = crate::store::PointsRead { names, name_pattern, wheres: s.wheres.clone(), ors: s.ors.clone(), sources: chosen.sources, from_ns: read_from, to_ns: to, k, max_points: None, max_bytes: None, step_ns: None, skip_buckets: !matches!(s.ask, crate::app_metrics::Ask::Quantile(_) | crate::app_metrics::Ask::BucketRate) };
                 let mut streams = stored(api.store.read_points(&api.tenant, &read).await).await?;
                 if kind == Kind::HistogramCount {
                     // A histogram's count is a counter of its observations: `NAME_count`. Its
@@ -424,7 +432,11 @@ fn query(pairs: &[(&str, String)]) -> String {
 /// Reads the evidence with these questions: the project at the version read, over the window.
 pub(crate) async fn read_with<A: Asker>(asker: &A, w: Window<'_>, project: &Project, began: tokio::time::Instant) -> Evidence {
     let mut r = Reading { asker, began, asked: 0, stopped: false, complete: true, said: Vec::new() };
-    let mut parts: Vec<PartSeen> = project.parts.iter().map(|p| PartSeen { id: p.id.clone(), is: part_is(&p.is), state: None, counters: vec![], histograms: vec![], logs: None, spans: None, clients: None, gpu: vec![] }).collect();
+    discover(&mut r, w, project).await
+}
+
+async fn discover<A: Asker>(r: &mut Reading<'_, A>, w: Window<'_>, project: &Project) -> Evidence {
+    let mut parts: Vec<PartSeen> = project.parts.iter().map(|p| PartSeen { id: p.id.clone(), is: part_is(&p.is), state: None, counters: vec![], histograms: vec![], logs: None, spans: None, clients: None, instruments: vec![], resources: vec![], resource_at_v: None, gpu: vec![] }).collect();
     let of_project = |extra: &[(&str, String)]| {
         let mut pairs = vec![("project", w.name.to_string()), ("project_version", w.version.to_string()), ("k", w.k.to_string())];
         pairs.extend(extra.iter().cloned());
@@ -444,10 +456,14 @@ pub(crate) async fn read_with<A: Asker>(asker: &A, w: Window<'_>, project: &Proj
     }
     let window = [("from", w.from_ns.to_string()), ("to", w.to_ns.to_string())];
     // What each part's sources sent in the window.
+    let mut first_ns = None;
     let mut signals: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     if let Some(found) = r.ask("the project's sources in the window", Kind::Sources, &of_project(&window)).await {
         for s in found["sources"].as_array().map(Vec::as_slice).unwrap_or_default() {
             if let Some(part) = s["part"].as_str() {
+                if let Some(t) = s["source"]["first_ns"].as_u64() {
+                    first_ns = Some(first_ns.map_or(t, |old: u64| old.min(t)));
+                }
                 let sent = signals.entry(part.to_string()).or_default();
                 sent.extend(s["source"]["signals"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter_map(Value::as_str).map(str::to_string));
             }
@@ -461,10 +477,10 @@ pub(crate) async fn read_with<A: Asker>(asker: &A, w: Window<'_>, project: &Proj
             of_project(&pairs)
         };
         if sent.contains("metrics") {
-            metrics(&mut r, &part.id, seen, &of_part, w).await;
+            metrics(r, &part.id, seen, &of_part, w).await;
         }
         if sent.contains("logs") {
-            logs(&mut r, &part.id, seen, &of_part, &window, project).await;
+            logs(r, &part.id, seen, &of_part, &window, project).await;
         }
         if sent.contains("traces") {
             let raw = of_part(&[window[0].clone(), window[1].clone(), ("limit", TRACES_ASKED.to_string())]);
@@ -479,7 +495,7 @@ pub(crate) async fn read_with<A: Asker>(asker: &A, w: Window<'_>, project: &Proj
             }
         }
     }
-    Evidence { project: w.name.to_string(), project_version: w.version, k: w.k, from_ns: w.from_ns, to_ns: w.to_ns, parts, edges, complete: r.complete, said: r.said }
+    Evidence { probing: false, empty: Default::default(), unchecked: Default::default(), first_ns, project: w.name.to_string(), project_version: w.version, k: w.k, from_ns: w.from_ns, to_ns: w.to_ns, parts, edges, complete: r.complete, said: std::mem::take(&mut r.said) }
 }
 
 fn part_is(is: &Counterpart) -> PartIs {
@@ -554,6 +570,9 @@ async fn metrics<A: Asker>(r: &mut Reading<'_, A>, part: &str, seen: &mut PartSe
     for m in found["metrics"].as_array().map(Vec::as_slice).unwrap_or_default() {
         let (Some(name), Some(kind)) = (m["name"].as_str(), m["kind"].as_str()) else { continue };
         let keys: Vec<String> = m["label_keys"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter_map(Value::as_str).map(str::to_string).collect();
+        if super::write::db_metric(name).is_some() || name == "kube_pod_container_status_restarts_total" {
+            seen.instruments.push(name.to_string());
+        }
         let lower = name.to_ascii_lowercase();
         let (route_key, status_key) = (first_key(&keys, &ROUTE_KEYS), first_key(&keys, &STATUS_KEYS));
         // A client's requests, and their durations, are the calls a part makes, not those it
@@ -562,19 +581,21 @@ async fn metrics<A: Asker>(r: &mut Reading<'_, A>, part: &str, seen: &mut PartSe
             continue;
         }
         if kind == "sum" && counts_http_requests(name, m["unit"].as_str().unwrap_or_default()) {
-            let (Some(route_key), Some(status_key)) = (route_key, status_key) else { continue };
+            if route_key.is_none() && status_key.is_none() { continue; }
             let what = format!("the increase of {name} of part {part}");
             let mut asked = vec![("name", name.to_string()), ("fn", "increase".to_string())];
             asked.extend(whole.iter().cloned());
             let Some(Some(increase)) = r.value(&what, Kind::Series, &of_part(&asked)).await else { continue };
-            let raw = of_part(&[("metric", name.to_string()), ("label", route_key.to_string()), ("limit", MAX_ROUTES.to_string()), window[0].clone(), window[1].clone()]);
-            let Some(values) = r.ask(&format!("the routes of {name} of part {part}"), Kind::LabelValues, &raw).await else { continue };
-            if values["truncated"] == true {
-                r.not_whole(format!("the routes of {name} of part {part} were cut at {MAX_ROUTES}: its health routes may be among the rest"));
-            }
-            let routes: Vec<String> = values["values"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter_map(|v| v["value"].as_str()).map(str::to_string).collect();
+            let routes: Vec<String> = if let Some(route_key) = route_key {
+                let raw = of_part(&[("metric", name.to_string()), ("label", route_key.to_string()), ("limit", MAX_ROUTES.to_string()), window[0].clone(), window[1].clone()]);
+                let Some(values) = r.ask(&format!("the routes of {name} of part {part}"), Kind::LabelValues, &raw).await else { continue };
+                if values["truncated"] == true {
+                    r.not_whole(format!("the routes of {name} of part {part} were cut at {MAX_ROUTES}: its health routes may be among the rest"));
+                }
+                values["values"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter_map(|v| v["value"].as_str()).map(str::to_string).collect()
+            } else { Vec::new() };
             let health_routes = HEALTH_ROUTES.iter().filter(|h| routes.iter().any(|r| r == *h)).map(|h| h.to_string()).collect();
-            seen.counters.push(HttpCounter { name: name.to_string(), route_key: route_key.into(), status_key: status_key.into(), routes, health_routes, increase });
+            seen.counters.push(HttpCounter { name: name.to_string(), route_key: route_key.map(str::to_string), status_key: status_key.map(str::to_string), routes, health_routes, increase });
         } else if kind == "histogram" && times_http_requests(name) {
             // Streams of one name in several units would pool seconds with milliseconds under one
             // threshold: left out, and said. The catalogue gives `units` when it reads each one.
@@ -609,6 +630,8 @@ async fn metrics<A: Asker>(r: &mut Reading<'_, A>, part: &str, seen: &mut PartSe
             seen.gpu.push(GpuSeen { name: name.to_string(), device_key: first_key(&keys, &DEVICE_KEYS).map(str::to_string), max });
         }
     }
+    seen.instruments.sort();
+    seen.instruments.dedup();
     seen.counters.sort_by(|a, b| b.increase.total_cmp(&a.increase).then_with(|| a.name.cmp(&b.name)));
     seen.histograms.sort_by(|a, b| b.count.total_cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
 }
@@ -677,7 +700,11 @@ async fn logs<A: Asker>(r: &mut Reading<'_, A>, part: &str, seen: &mut PartSeen,
     if count == 0 {
         return;
     }
-    seen.logs = Some(LogsSeen { lines: count, route_field: fields.route_field, duration_field: fields.duration_field, event_name: fields.event_name });
+    let status_field = ["attr.http.response.status_code", "attr.http.status_code", "attr.status_code", "attr.http_status_code", "attr.http_status", "attr.statusCode", "attr.status"]
+        .into_iter().find(|f| lines.iter().any(|l| field_of(l, f).and_then(|v| v.parse::<u16>().ok()).is_some_and(|n| (100..600).contains(&n)))).map(str::to_string);
+    let level_field = ["attr.level", "attr.severity", "attr.log.level"].into_iter().find(|f| lines.iter().any(|l| field_of(l, f).is_some()))
+        .or_else(|| lines.iter().any(|l| l["severity"].as_str().is_some_and(|s| !s.is_empty())).then_some("severity")).map(str::to_string);
+    seen.logs = Some(LogsSeen { status_field, level_field, lines: count, route_field: fields.route_field, duration_field: fields.duration_field, event_name: fields.event_name });
     if let (Some(field), Some(d)) = (fields.client_field, distinct)
         && let Some(n) = group[d.as_str()].as_u64()
     {
@@ -781,13 +808,13 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_reading_stops_at_ten_seconds() {
-        // Each answer takes 4 s: the third is not answered within the 10.
-        let asker = script(busy, Duration::from_secs(4));
+    async fn a_reading_stops_at_max_time() {
+        // Each answer takes 11 s: the third is not answered within MAX_TIME (30 s).
+        let asker = script(busy, Duration::from_secs(11));
         let e = read_with(&asker, window("many"), &project(4), tokio::time::Instant::now()).await;
         assert_eq!(asker.asked.load(Ordering::SeqCst), 3);
         assert!(!e.complete);
-        assert_eq!(e.said, ["asking for the increase of http_requests_total of part p0 took longer than the reading's 10 s: nothing after it was asked"]);
+        assert_eq!(e.said, ["asking for the increase of http_requests_total of part p0 took longer than the reading's 30 s: nothing after it was asked"]);
         assert!(e.parts[0].counters.is_empty(), "a time-out is never a value: {:?}", e.parts[0]);
     }
 

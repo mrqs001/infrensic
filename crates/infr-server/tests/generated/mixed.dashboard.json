@@ -1,0 +1,627 @@
+{
+  "panels": [
+    {
+      "grid": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": "flow",
+      "options": {
+        "parts": [
+          {
+            "figures": [
+              {
+                "label": "requests a second",
+                "tone": "traffic",
+                "unit": "req/s",
+                "value": {
+                  "query": "api-rate"
+                }
+              }
+            ],
+            "opens": [
+              "api-lines",
+              "answered",
+              "routes"
+            ],
+            "part": "api",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "figures": [
+              {
+                "label": "Database size",
+                "unit": "bytes",
+                "value": {
+                  "query": "pg-usage"
+                }
+              }
+            ],
+            "part": "pg",
+            "x": 305,
+            "y": 0
+          },
+          {
+            "figures": [
+              {
+                "label": "lines a second",
+                "per_second": true,
+                "unit": "lines/s",
+                "value": {
+                  "field": "count",
+                  "query": "front-usage"
+                }
+              }
+            ],
+            "part": "front",
+            "x": 611,
+            "y": 0
+          }
+        ]
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "api-rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "last",
+          "id": "pg-usage",
+          "kind": "app-series",
+          "name": "pg_database_size_bytes",
+          "part": "pg",
+          "window_s": 60
+        },
+        {
+          "agg": [
+            "count"
+          ],
+          "id": "front-usage",
+          "kind": "log-stats",
+          "part": "front"
+        }
+      ],
+      "title": "Shop",
+      "type": "living-drawing"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 6,
+        "x": 0,
+        "y": 6
+      },
+      "id": "requests",
+      "options": {
+        "area": {
+          "query": "rate"
+        },
+        "figure": {
+          "tone": "traffic",
+          "unit": "req/s",
+          "value": {
+            "query": "rate"
+          }
+        }
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Requests a second",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 6,
+        "x": 6,
+        "y": 6
+      },
+      "id": "parts",
+      "options": {
+        "tiles": [
+          {
+            "figures": [
+              {
+                "label": "requests a second",
+                "tone": "traffic",
+                "unit": "req/s",
+                "value": {
+                  "query": "api-rate"
+                }
+              }
+            ],
+            "part": "api"
+          },
+          {
+            "figures": [
+              {
+                "label": "Database size",
+                "unit": "bytes",
+                "value": {
+                  "query": "pg-usage"
+                }
+              }
+            ],
+            "part": "pg"
+          },
+          {
+            "figures": [
+              {
+                "label": "lines a second",
+                "per_second": true,
+                "unit": "lines/s",
+                "value": {
+                  "field": "count",
+                  "query": "front-usage"
+                }
+              }
+            ],
+            "part": "front"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "api-rate",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "last",
+          "id": "pg-usage",
+          "kind": "app-series",
+          "name": "pg_database_size_bytes",
+          "part": "pg",
+          "window_s": 60
+        },
+        {
+          "agg": [
+            "count"
+          ],
+          "id": "front-usage",
+          "kind": "log-stats",
+          "part": "front"
+        }
+      ],
+      "title": "Parts of the app",
+      "type": "health"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 6,
+        "x": 12,
+        "y": 6
+      },
+      "id": "answered",
+      "options": {
+        "series": [
+          {
+            "label": "answered, 2xx to 4xx",
+            "query": "answered",
+            "state": "fine"
+          }
+        ],
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "answered",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz",
+            "label.http.response.status_code!~5..",
+            "label.http.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Answered requests a second",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 6,
+        "x": 18,
+        "y": 6
+      },
+      "id": "routes",
+      "options": {
+        "limit": 6,
+        "tone": "traffic",
+        "unit": "req/s"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.http.route"
+          ],
+          "fn": "rate",
+          "id": "by-route",
+          "kind": "app-series",
+          "name": "http_server_requests_total",
+          "part": "api",
+          "where": [
+            "label.http.route!~/healthz"
+          ],
+          "window_s": 300
+        }
+      ],
+      "title": "Most used routes",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "id": "http-errors",
+      "options": {
+        "series": [
+          {
+            "label": "api",
+            "query": "p0"
+          }
+        ],
+        "unit": "requests"
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "by": [
+            "attr.status_code"
+          ],
+          "id": "p0",
+          "kind": "log-stats",
+          "part": "api",
+          "where": [
+            "attr.status_code=~[45][0-9][0-9]"
+          ]
+        }
+      ],
+      "title": "HTTP errors by status",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 4,
+        "x": 0,
+        "y": 30
+      },
+      "id": "database-cache-1",
+      "options": {
+        "figure": {
+          "unit": "%",
+          "value": {
+            "ratio": [
+              "hits",
+              "accesses"
+            ]
+          }
+        }
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "hits",
+          "kind": "app-series",
+          "name": "pg_stat_database_blks_hit",
+          "part": "pg",
+          "window_s": 300
+        },
+        {
+          "fn": "rate",
+          "id": "accesses",
+          "kind": "app-series",
+          "name": "~^(pg_stat_database_blks_hit|pg_stat_database_blks_read)$",
+          "part": "pg",
+          "window_s": 300
+        }
+      ],
+      "title": "Database cache hit ratio · pg",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 4,
+        "x": 4,
+        "y": 30
+      },
+      "id": "database-size",
+      "options": {
+        "series": [
+          {
+            "label": "pg",
+            "query": "p1-0"
+          }
+        ],
+        "unit": "bytes"
+      },
+      "queries": [
+        {
+          "fn": "last",
+          "id": "p1-0",
+          "kind": "app-series",
+          "name": "pg_database_size_bytes",
+          "part": "pg",
+          "window_s": 60
+        }
+      ],
+      "title": "Database size",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 4,
+        "x": 8,
+        "y": 30
+      },
+      "id": "database-deadlocks",
+      "options": {
+        "series": [
+          {
+            "label": "pg",
+            "query": "p1-3"
+          }
+        ],
+        "unit": "/s"
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "p1-3",
+          "kind": "app-series",
+          "name": "pg_stat_database_deadlocks",
+          "part": "pg",
+          "window_s": 60
+        }
+      ],
+      "title": "Database deadlocks",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 4,
+        "x": 12,
+        "y": 30
+      },
+      "id": "database-connections",
+      "options": {
+        "series": [
+          {
+            "label": "pg",
+            "query": "p1-4"
+          }
+        ],
+        "unit": "connections"
+      },
+      "queries": [
+        {
+          "fn": "last",
+          "id": "p1-4",
+          "kind": "app-series",
+          "name": "pg_stat_database_numbackends",
+          "part": "pg",
+          "window_s": 60
+        }
+      ],
+      "title": "Database connections",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 4,
+        "x": 16,
+        "y": 30
+      },
+      "id": "database-transactions",
+      "options": {
+        "series": [
+          {
+            "label": "pg commits",
+            "query": "p1-5"
+          }
+        ],
+        "unit": "/s"
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "p1-5",
+          "kind": "app-series",
+          "name": "pg_stat_database_xact_commit",
+          "part": "pg",
+          "window_s": 60
+        }
+      ],
+      "title": "Database transactions",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 4,
+        "x": 20,
+        "y": 30
+      },
+      "id": "database-up",
+      "options": {
+        "series": [
+          {
+            "label": "pg",
+            "query": "p1-6"
+          }
+        ],
+        "unit": ""
+      },
+      "queries": [
+        {
+          "agg": "min",
+          "fn": "last",
+          "id": "p1-6",
+          "kind": "app-series",
+          "name": "pg_up",
+          "part": "pg",
+          "window_s": 60
+        }
+      ],
+      "title": "Database reachable",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 12,
+        "x": 0,
+        "y": 42
+      },
+      "id": "log-rates",
+      "options": {
+        "tiles": [
+          {
+            "figures": [
+              {
+                "label": "lines a second",
+                "per_second": true,
+                "unit": "lines/s",
+                "value": {
+                  "field": "count",
+                  "query": "p2"
+                }
+              }
+            ],
+            "part": "front"
+          }
+        ]
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "id": "p2",
+          "kind": "log-stats",
+          "part": "front"
+        }
+      ],
+      "title": "Log lines a second",
+      "type": "health"
+    },
+    {
+      "grid": {
+        "h": 12,
+        "w": 12,
+        "x": 12,
+        "y": 42
+      },
+      "id": "log-errors",
+      "options": {
+        "series": [
+          {
+            "label": "Front end",
+            "query": "p2"
+          }
+        ],
+        "unit": "lines"
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "by": [
+            "attr.level"
+          ],
+          "id": "p2",
+          "kind": "log-stats",
+          "part": "front",
+          "where": [
+            "attr.level=~(?i)(error|err|fatal|critical|panic).*"
+          ]
+        }
+      ],
+      "title": "Log errors by level",
+      "type": "timeseries"
+    },
+    {
+      "drawer": true,
+      "grid": {
+        "h": 12,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": "api-lines",
+      "queries": [
+        {
+          "id": "lines",
+          "kind": "app-logs",
+          "limit": 200,
+          "part": "api"
+        }
+      ],
+      "title": "Lines of api",
+      "type": "logs"
+    }
+  ],
+  "project": "shop",
+  "schema": "infrensic.dashboard/1",
+  "time": {
+    "default": "15m"
+  },
+  "title": "Shop",
+  "variables": [
+    {
+      "any": true,
+      "name": "route",
+      "query": {
+        "kind": "label-values",
+        "label": "http.route",
+        "metric": "http_server_requests_total",
+        "part": "api"
+      },
+      "title": "Route"
+    }
+  ]
+}

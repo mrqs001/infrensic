@@ -264,7 +264,7 @@ pub(crate) async fn evidence<S: Store + Registry>(api: &Api<S>, asked: &crate::a
     let rules = crate::api::rules_of(Some(read::EDGES_LOOKBACK_S));
     let question = crate::api::answer(api, crate::api::When::At(to_ns), k, &rules, project.associations());
     let map = match tokio::time::timeout(read::MAX_TIME, question).await {
-        Ok(answer) => answer.map(|a| a.graph),
+        Ok(answer) => answer.map(|a| a.graph.clone()),
         Err(_) => Err(crate::api::early(crate::api::refuse(axum::http::StatusCode::SERVICE_UNAVAILABLE, &format!("the map was not read within {} s", read::MAX_TIME.as_secs())))),
     };
     // An unclaimed workload or a host alias needs the map before any telemetry can be read.
@@ -296,12 +296,13 @@ mod tests {
 
     fn nothing(state: Option<&str>) -> Evidence {
         Evidence {
+            probing: false, empty: Default::default(), unchecked: Default::default(), first_ns: None,
             project: EVERYTHING.into(),
             project_version: 0,
             k: 7,
             from_ns: 1_000_000_000_000,
             to_ns: 1_000_000_000_000 + 3_600_000_000_000,
-            parts: vec![PartSeen { id: PART.into(), is: crate::generate::evidence::PartIs::Workload, state: state.map(str::to_string), counters: vec![], histograms: vec![], logs: None, spans: None, clients: None, gpu: vec![] }],
+            parts: vec![PartSeen { id: PART.into(), is: crate::generate::evidence::PartIs::Workload, state: state.map(str::to_string), counters: vec![], histograms: vec![], logs: None, spans: None, clients: None, instruments: vec![], resources: vec![], resource_at_v: None, gpu: vec![] }],
             edges: vec![],
             complete: true,
             said: vec![],

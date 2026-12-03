@@ -18,8 +18,6 @@ import { clock, showTime } from "../time";
 import type { AppSeriesAnswer, LogsAnswer } from "../types";
 import { askingKey, askingOf, platformParams, shownFor, type Asking } from "./signals";
 
-const TARGETS = "resource.service.name=~backend|postgres-exporter|victoria-metrics|victoria-logs|victoria-traces";
-const SERVICES = "service=~orchard-api|orchard-importer|orchard-frontend";
 const THROUGHPUT = ["otelcol_exporter_sent_log_records_total", "otelcol_exporter_sent_metric_points_total", "otelcol_receiver_accepted_log_records_total", "otelcol_receiver_accepted_metric_points_total"];
 
 const rate = (v: number) => `${perSecond(v)}/s`;
@@ -50,15 +48,15 @@ export function Platform({ frame }: { scope: Scope; frame: ExploreFrame }) {
   const panel = <T,>(name: string, ask: (signal: AbortSignal) => Promise<T>) => ({ name, ask });
   const ask = [
     panel("collector", (s) => askSeries(frame, { name: "otelcol_process_memory_rss", fn: "last", agg: "none", ...scoped }, s)),
-    panel("targets", (s) => askSeries(frame, { name: "process_resident_memory_bytes", fn: "last", agg: "none", where: [TARGETS], ...scoped }, s)),
-    panel("up", (s) => askSeries(frame, { name: "up", fn: "last", agg: "none", where: [TARGETS], ...scoped }, s)),
-    panel("up-total", (s) => askSeries(frame, { name: "up", fn: "last", agg: "sum", where: [TARGETS], ...scoped }, s)),
+    panel("targets", (s) => askSeries(frame, { name: "process_resident_memory_bytes", fn: "last", agg: "none", ...scoped }, s)),
+    panel("up", (s) => askSeries(frame, { name: "up", fn: "last", agg: "none", ...scoped }, s)),
+    panel("up-total", (s) => askSeries(frame, { name: "up", fn: "last", agg: "sum", ...scoped }, s)),
     panel("failed", (s) => askSeries(frame, { name: "~otelcol_exporter_send_failed_.*", fn: "rate", window_s: ri, by: "__name__", ...scoped }, s)),
     panel("failed-hour", (s) => askSeries(frame, { name: "otelcol_exporter_send_failed_log_records_total", fn: "increase", window_s: 3600, ...scoped }, s)),
   ];
   const answers = ask.map((p) => drawn(useQuestion<AppSeriesAnswer, Asking>(p.ask, `platform ${p.name} ${key}`, frame.refresh, a), a)); // eslint-disable-line react-hooks/rules-of-hooks
   const throughput = drawn(useQuestion<AppSeriesAnswer[], Asking>((s) => Promise.all(THROUGHPUT.map((name) => askSeries(frame, { name, fn: "rate", window_s: ri, ...scoped }, s))), `platform throughput ${key}`, frame.refresh, a), a);
-  const errors = drawn(useQuestion<LogsAnswer, Asking>((s) => get<LogsAnswer>("/v1/app/logs", { from: frame.from, to: frame.to, k: frame.k, ...scoped, where: [SERVICES], or: ["severity=ERROR", "attr.error?"], limit: 50 }, s), `platform errors ${key}`, frame.refresh, a), a);
+  const errors = drawn(useQuestion<LogsAnswer, Asking>((s) => get<LogsAnswer>("/v1/app/logs", { from: frame.from, to: frame.to, k: frame.k, ...scoped, or: ["severity=ERROR", "attr.error?"], limit: 50 }, s), `platform errors ${key}`, frame.refresh, a), a);
   const [collector, targets, up, upTotal, failed, failedHour] = answers;
   /** What a chart that finds nothing says: under a project, that none of its sources is a collector's. */
   const noneOf = (none: string) => (project === null ? none : `No collector target is in ${project}: Platform of everything shows them.`);

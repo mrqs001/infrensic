@@ -91,6 +91,7 @@ function Area({ line, from, to, colour }: { line: Line; from: bigint; to: bigint
           silent: true,
           showSymbol: false,
           connectNulls: false,
+          smooth: 0.18,
           lineStyle: { width: 2, color: colour },
           itemStyle: { color: colour },
           areaStyle: {

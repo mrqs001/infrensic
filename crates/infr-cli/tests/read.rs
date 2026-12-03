@@ -339,8 +339,11 @@ fn generate_dry_gives_the_evidence_and_the_document_and_writes_nothing() {
 fn generate_dry_says_why_it_would_write_nothing() {
     let s = Server::start();
     let seed = s.run(seed::projects_seed(&s.store, TENANT));
-    // q's one part sent 2 lines: idle.
-    let (from, to) = (seed.from.to_string(), seed.to.to_string());
+    // Two lines suffice for a log rate.
+    let with_lines = s.infr(&["generate", "q", "--dry", "--from", &seed.from.to_string(), "--to", &seed.to.to_string(), "--json"]).json();
+    assert_eq!(with_lines["document"]["panels"][0]["id"], "log-rates");
+    // The following window contains no lines to measure.
+    let (from, to) = (seed.to.to_string(), (seed.to + 300_000_000_000).to_string());
     let ran = s.infr(&["generate", "q", "--dry", "--from", &from, "--to", &to]);
     assert_eq!(ran.status, 0, "{}", ran.stderr);
     assert!(ran.stdout.contains("the generator would write nothing: nothing the project sent in this window makes a panel"), "{}", ran.stdout);

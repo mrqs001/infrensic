@@ -16,6 +16,7 @@ import { big, get, giveToken, hasToken, onToken, takeToken, tokenOf } from "./ap
 import { useAnswer } from "./ask";
 import { AgentsView } from "./AgentsView";
 import { BoardPage } from "./board/BoardPage";
+import { useRefreshMs } from "./dash/clock";
 import { PageFoot } from "./board/PageFoot";
 import { ChartGroup } from "./Chart";
 import { MapView } from "./MapView";
@@ -39,8 +40,6 @@ import { keptOf, ViewHeld, type Kept } from "./views/signals";
 
 takeToken();
 settleAddress();
-
-const REFRESH_MS = 30_000;
 
 export function App() {
   const [authed, setAuthed] = useState(hasToken());
@@ -111,15 +110,16 @@ function Page({ place }: { place: Place }) {
   const { time, lookbackS } = place;
   const scope: Scope = useMemo(() => scopeOf(place), [place.project, place.projectVersion, place.unclaimed]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tick, setTick] = useState(0);
-  // Following again after being held: the clock is asked at once, then every 30 s.
+  const intervalMs = useRefreshMs();
+  // Following again after being held: the clock is asked at once, then every `intervalMs`.
   const wasFollowing = useRef(time.following);
   useEffect(() => {
     if (time.following && !wasFollowing.current) setTick((n) => n + 1);
     wasFollowing.current = time.following;
     if (!time.following) return;
-    const timer = window.setInterval(() => setTick((n) => n + 1), REFRESH_MS);
+    const timer = window.setInterval(() => setTick((n) => n + 1), intervalMs);
     return () => window.clearInterval(timer);
-  }, [time.following]);
+  }, [time.following, intervalMs]);
 
   // The clock of the scope's project, or of everything: a following page's range end, K and
   // project version. A held page asks it once, for how far K reaches, and, when its address names
@@ -173,12 +173,24 @@ function Page({ place }: { place: Place }) {
   }, [shown]);
   const hostFrame = shown?.frame;
   const population = hostIds.join(",");
-  const band = useQuestion<HostMetricsAnswer[], ExploreFrame & { population: string }>(
-    hostFrame && hostIds.length ? (signal) => Promise.all(hostIds.map((id) => get<HostMetricsAnswer>("/v1/metrics/host", { producers: id, from: hostFrame.from, to: hostFrame.to, k: hostFrame.k, ...hostParams(hostFrame.scope, hostFrame) }, signal))) : null,
-    `band ${hostFrame?.what} ${population}`,
+  const needDevices = place.view === "hosts";
+  const band = useQuestion<HostMetricsAnswer[], ExploreFrame & { population: string; needDevices: boolean }>(
+    hostFrame && hostIds.length
+      ? (signal) =>
+          Promise.all(
+            hostIds.map((id) =>
+              get<HostMetricsAnswer>(
+                "/v1/metrics/host",
+                { producers: id, from: hostFrame.from, to: hostFrame.to, k: hostFrame.k, ...(needDevices ? {} : { devices: "no" }), ...hostParams(hostFrame.scope, hostFrame) },
+                signal,
+              ),
+            ),
+          )
+      : null,
+    `band ${hostFrame?.what} ${population} ${needDevices ? "dev" : "nod"}`,
     hostFrame?.refresh,
-    hostFrame && { ...hostFrame, population },
-    (of) => !!hostFrame && sameScope(of, hostFrame) && of.population === population,
+    hostFrame && { ...hostFrame, population, needDevices },
+    (of) => !!hostFrame && sameScope(of, hostFrame) && of.population === population && (!needDevices || of.needDevices),
   );
   const [viewHeld, setViewHeld] = useState<string | null>(null);
   const held = kept?.held ?? (viewFrame && band.answer && band.of ? keptOf(band.of, viewFrame).held : null) ?? viewHeld;

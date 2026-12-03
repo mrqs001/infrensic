@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install only the release on a fresh Noble guest. No lab gateway or host database is used.
 set -euo pipefail
-if [[ $# != 1 || ! ${1:-} =~ ^(clean|telemetry|upgrade|restore|uninstall)$ ]]; then echo 'usage: lab/tests/install.sh clean|telemetry|upgrade|restore|uninstall' >&2; exit 2; fi
+if [[ $# != 1 || ! ${1:-} =~ ^(clean|podman|telemetry|upgrade|restore|uninstall)$ ]]; then echo 'usage: lab/tests/install.sh clean|podman|telemetry|upgrade|restore|uninstall' >&2; exit 2; fi
 mode=$1
 tree=$(cd "$(dirname "$0")/../.." && pwd)
 main=$(git -C "$tree" rev-parse --path-format=absolute --git-common-dir)
@@ -76,7 +76,7 @@ ours=true
 guest() { vm_ssh "$vm" "$@"; }
 "$VM_DIR/push.sh" "$vm" "$bundle" /tmp/infrensic.tar.gz
 prepare_guest() {
-  vm_ssh "$1" bash -se <<'SETUP'
+  vm_ssh "$1" bash -se -- "${2:-docker}" <<'SETUP'
   set -eu
   cd /tmp; tar xzf infrensic.tar.gz
   # shellcheck source=/dev/null
@@ -91,8 +91,14 @@ prepare_guest() {
   test ! -e /etc/infrensic; test ! -e /var/lib/infrensic
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq >/dev/null
-  apt-get install -y -qq docker.io auditd >/tmp/gate-packages.log 2>&1
-  systemctl enable --now docker auditd
+  if [ "$1" = podman ]; then
+    apt-get install -y podman podman-docker auditd >/tmp/gate-packages.log 2>&1
+    test "$(systemctl show -p LoadState --value docker.service)" = not-found
+  else
+    apt-get install -y -qq docker.io auditd >/tmp/gate-packages.log 2>&1
+    systemctl enable --now docker
+  fi
+  systemctl enable --now auditd
   useradd -m -s /bin/bash install-owner
   echo "install-owner ALL=(root) NOPASSWD: ALL" >/etc/sudoers.d/install-owner
   chmod 440 /etc/sudoers.d/install-owner
@@ -102,25 +108,51 @@ prepare_guest() {
 SETUP
 echo 'PASS a changed member and a missing engine were refused before installation'
 }
-prepare_guest "$vm"
+engine=docker
+if [[ $mode == podman ]]; then engine=podman; fi
+prepare_guest "$vm" "$engine"
+
+rootless() {
+  guest runuser -u install-owner -- env -C /tmp "XDG_RUNTIME_DIR=/run/user/$owner_uid" /usr/bin/podman "$@"
+}
+rootless_identity() {
+  rootless container inspect infrensic-postgres | python3 -c '
+import hashlib, json, sys
+obj, = json.load(sys.stdin)
+assert obj["State"]["Running"] is False
+stable = [obj[key] for key in ("Id", "Created", "Image", "Name", "Config", "Mounts")]
+print(hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest())'
+}
+if [[ $mode == podman ]]; then
+  owner_uid=$(guest id -u install-owner)
+  guest loginctl enable-linger install-owner
+  guest systemctl start "user@$owner_uid.service"
+  # A same-named container lives in the owner's independent rootless store.
+  pg_pin=$(awk '$1 ~ /^postgres:/ {print "docker.io/library/postgres@"$2}' "$tree/lab/server/images.lock")
+  rootless create --name infrensic-postgres --network none "$pg_pin" true >/dev/null
+  sentinel=$(rootless_identity)
+fi
 
 install_guest() {
   step "$vm" "$1" <<'INSTALL'
 cd /tmp/infrensic || exit
-runuser -u install-owner -- sudo ./install server --project orchard
+set -o pipefail
+runuser -u install-owner -- sudo ./install server --project orchard | tee /root/install-summary.out
+# The summary names the OTLP listener by its certificate name, not by anything else in scope.
+grep -qx 'OTLP/HTTP  https://127.0.0.1:4318 (listening on 127.0.0.1:4318)' /root/install-summary.out || { echo 'The summary misnames the OTLP listener'; grep OTLP/HTTP /root/install-summary.out; exit 1; }
 INSTALL
 }
 
 # Assertions run through SSH stdin. Only the verified product archive is copied to the guest.
 check_guest() {
   # shellcheck disable=SC2086 # Each pin is one word: REPO@sha256:DIGEST.
-  guest python3 -I - "$1" "$expected" $pins <<'PY'
+  guest python3 -I - "$1" "$expected" "$engine" $pins <<'PY'
 import hashlib, http.client, json, pwd, stat, subprocess, sys, time
 from pathlib import Path
 
-phase, commit = sys.argv[1:3]
+phase, commit, engine = sys.argv[1:4]
 # The checkout's own pins, by repository: the guest's bundle and inventory are not evidence of themselves.
-pins = {ref.split("@")[0]: ref for ref in sys.argv[3:]}
+pins = {ref.split("@")[0]: ref for ref in sys.argv[4:]}
 state = Path("/var/lib/infrensic")
 creds = Path("/etc/infrensic/credentials")
 owner = Path("~install-owner/.config/infrensic").expanduser()
@@ -169,7 +201,13 @@ for private in (owner, creds, state/"server", state/"agent", identity, creds.par
 assert not Path("/run/infrensic/host.join").exists()
 assert (state/"server/api-token").read_text().strip() != login
 assert f"console admin {hashlib.sha256(login.encode()).hexdigest()}" in (state/"server/api-tokens").read_text()
-assert json.loads(Path("/etc/infrensic/inventory.json").read_text())["producer"] == producer
+inventory = json.loads(Path("/etc/infrensic/inventory.json").read_text())
+assert inventory["producer"] == producer and inventory["runtime"] == engine
+if engine == "podman":
+    unit = subprocess.run(["systemctl", "show", "-p", "LoadState", "--value", "docker.service"], capture_output=True)
+    assert unit.returncode in (0, 4) and unit.stdout.strip() == b"not-found"
+    net, = json.loads(output(engine, "network", "inspect", "infrensic"))
+    assert net["labels"]["org.infrensic.install"] == inventory["install_id"]
 build = Path("/opt/infrensic/current/BUILD").read_text().strip().encode()
 release = Path("/opt/infrensic/current").resolve()
 if build != commit.encode() or release != Path("/opt/infrensic/releases") / commit:
@@ -185,9 +223,15 @@ for name in ("infr-server", "infr-agent", "infr"):
 for unit, name in (("infrensic-server", "infr-server"), ("infrensic-agent", "infr-agent")):
     # After a boot the unit may not have started yet: wait for it, then judge what it runs.
     until = time.monotonic() + 150
-    while (pid := output("systemctl", "show", "-p", "MainPID", "--value", unit).decode().strip()) == "0" and time.monotonic() < until:
+    # systemd's executor holds the PID until it execs the service's binary.
+    def running_exe():
+        pid = output("systemctl", "show", "-p", "MainPID", "--value", unit).decode().strip()
+        try:
+            return Path(f"/proc/{pid}/exe").resolve() if pid != "0" else "nothing"
+        except OSError:
+            return "nothing"
+    while (running := running_exe()) != release / "bin" / name and time.monotonic() < until:
         time.sleep(0.5)
-    running = Path(f"/proc/{pid}/exe").resolve() if pid != "0" else "nothing"
     if running != release / "bin" / name:
         sys.exit(f"{unit} runs {running}, not {release / 'bin' / name}.")
 if json.loads(Path("/etc/infrensic/inventory.json").read_text())["images"] != pins:
@@ -232,13 +276,19 @@ for name, limits in zip(units, [(2**31,1), (2**28,.25), (2**31,2), (2**29,1)]):
     pid = output("systemctl","show","-p","MainPID","--value",name).decode().strip()
     services[name] = pid
     if name in units[2:]:
-        data = json.loads(output("docker","inspect",name))[0]
+        data = json.loads(output(engine, "container", "inspect", name))[0]
+        assert Path(f"/proc/{pid}/exe").samefile("/usr/bin/"+engine)
+        assert data["Config"]["Labels"]["org.infrensic.install"] == inventory["install_id"]
+        assert data["HostConfig"]["CgroupParent"] == "infrensic.slice"
         image_key = "postgres" if name.endswith("postgres") else "clickhouse/clickhouse-server"
-        if data["Config"]["Image"] != pins[image_key]:
-            sys.exit(f"{name} runs {data['Config']['Image']}, the checkout pins {pins[image_key]}.")
-        digests = json.loads(output("docker", "image", "inspect", data["Image"]))[0]["RepoDigests"]
-        if pins[image_key] not in digests:
-            sys.exit(f"{name} runs image {data['Image']} with digests {digests}, not {pins[image_key]}.")
+        ref = pins[image_key]
+        if engine == "podman":
+            ref = ("docker.io/" if "/" in image_key else "docker.io/library/") + ref
+        else:
+            assert data["Config"]["Image"] == ref
+        image, = json.loads(output(engine, "image", "inspect", ref))
+        assert image["Id"].removeprefix("sha256:") == data["Image"].removeprefix("sha256:")
+        assert ref in image["RepoDigests"], f"{name} lacks the pinned repository digest"
         network = data["NetworkSettings"]["Networks"]
         assert set(network) == {"infrensic"}
         published = [address for bindings in data["NetworkSettings"]["Ports"].values() for address in bindings or []]
@@ -275,7 +325,7 @@ assert {"7443","4318","7480"} <= {port for ip,port in listeners if ip == "127.0.
 
 # The files below contain only fingerprints, file metadata and process/container IDs.
 # Ingest credentials are always verified against the live sender, even after reboot.
-pg = ["docker","exec","-u","postgres","infrensic-postgres","psql","-XqAt","-d","infrensic","-c"]
+pg = [engine,"exec","-u","postgres","infrensic-postgres","psql","-XqAt","-d","infrensic","-c"]
 row = output(*pg,"SELECT sender,hash FROM ingest_token WHERE project='orchard' AND NOT revoked").decode().strip().split("|")
 assert len(row) == 2 and row[1] == hashlib.sha256((creds/"ingest.token").read_bytes().strip()).hexdigest()
 snapshot["sender"] = row[0]
@@ -334,8 +384,9 @@ PYCODE
 }
 
 secrets() {
-  vm_ssh "${1:-$vm}" python3 -I - <<'PY'
-import pwd, re, subprocess
+  vm_ssh "${1:-$vm}" python3 -I - "$engine" <<'PY'
+import pwd, re, subprocess, sys
+engine = sys.argv[1]
 from pathlib import Path
 data = Path("/var/lib/infrensic")
 paths = [data/"server/api-token", data/"server/ca-key.pem", data/"agent/identity/key.pem"]
@@ -353,9 +404,9 @@ def check(name, text):
         raise SystemExit("A private credential was found in "+name+".")
 for path in Path("/root").glob("install-*.out"):
     check("installer output",path.read_bytes())
-for cmd in [["journalctl","--no-pager","-o","cat"],["docker","inspect","infrensic-clickhouse","infrensic-postgres"],
-            ["docker","logs","infrensic-postgres"],["docker","logs","infrensic-clickhouse"]]:
-    if cmd[0] == "docker" and not (data/"server").is_dir(): continue
+for cmd in [["journalctl","--no-pager","-o","cat"],[engine,"container","inspect","infrensic-clickhouse","infrensic-postgres"],
+            [engine,"logs","infrensic-postgres"],[engine,"logs","infrensic-clickhouse"]]:
+    if cmd[0] == engine and not (data/"server").is_dir(): continue
     check(cmd[0],subprocess.check_output(cmd,stderr=subprocess.STDOUT))
 # The kernel's exec audit covers short-lived arguments during setup, including container entrypoints.
 audit = subprocess.check_output(["ausearch", "--input-logs", "-k", "infr_install", "-i"])
@@ -368,7 +419,7 @@ for path in Path("/proc").glob("[0-9]*/cmdline"):
 for base in ["/etc/systemd/system","/run/systemd/system","/usr/lib/systemd/system"]:
     for path in Path(base).rglob("*"):
         if path.is_file(): check("unit file",path.read_bytes())
-print("PASS credentials absent from output, journals, process arguments, units and Docker inspection")
+print("PASS credentials absent from output, journals, process arguments, units and container inspection")
 PY
 }
 
@@ -1228,7 +1279,8 @@ runuser -u install-owner -- infr projects | grep orchard
 infr doctor
 echo wrong | /tmp/infrensic/install uninstall --purge > /root/install-wrong-name.out 2>&1 && { echo "Wrong name allowed purge"; exit 1; }
 systemctl is-active infrensic-server
-echo orchard | /tmp/infrensic/install uninstall --purge
+# Purged with the installed release, as an owner would after the bundle is gone.
+echo orchard | /opt/infrensic/current/install uninstall --purge
 python3 -I /root/host_state.py compare
 REINSTALL
   echo 'PASS uninstall, reinstall and purge beside unrelated workloads'
@@ -1244,6 +1296,7 @@ esac
 install_guest first
 if [ "$mode" = telemetry ]; then telemetry; exit 0; fi
 check_guest first
+if [[ $mode == podman ]]; then test "$(rootless_identity)" = "$sentinel"; fi
 off_loopback
 secrets
 guest cat /root/install-first.out
@@ -1262,3 +1315,20 @@ check_guest boot
 off_loopback
 secrets
 echo 'PASS install clean after reboot with fresh records'
+
+if [[ $mode == podman ]]; then
+  test "$(rootless_identity)" = "$sentinel"
+  step "$vm" podman-purge <<'PURGE'
+set -eu
+label=$(python3 -c 'import json; print("org.infrensic.install="+json.load(open("/etc/infrensic/inventory.json"))["install_id"])')
+# The unpacked bundle in /tmp does not outlive the reboot: purge with the installed release.
+echo orchard | /opt/infrensic/current/install uninstall --purge
+for list in 'ps -a' 'network ls' 'images -a' 'volume ls' 'pod ps'; do
+  found=$(podman $list -q --filter "label=$label")
+  test -z "$found"
+done
+test "$(systemctl show -p LoadState --value docker.service)" = not-found
+PURGE
+  test "$(rootless_identity)" = "$sentinel"
+  echo 'PASS purge removed labelled Podman objects and preserved the rootless container'
+fi

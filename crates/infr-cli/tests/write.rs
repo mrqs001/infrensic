@@ -490,12 +490,15 @@ fn generate_writes_the_landing_and_says_how_to_undo_it() {
 fn generate_says_when_it_wrote_nothing_and_why() {
     let s = Server::start();
     let seed = s.run(seed::projects_seed(&s.store, TENANT));
-    let (from, to) = (seed.from.to_string(), seed.to.to_string());
+    let (from, to) = (seed.to.to_string(), (seed.to + 300_000_000_000).to_string());
     let ran = s.infr(&["generate", "q", "--from", &from, "--to", &to]);
     // Nothing written for want of evidence is not done: status 1, with the server's words.
     assert_eq!(ran.status, 1, "{}", ran.stderr);
     assert_eq!(ran.stdout, "nothing was written: nothing the project sent in the window read makes a panel: the landing is kept as it is. The landing overview stays at version 1\n");
     assert_eq!(versions_of(&s, "q", "overview"), 1);
+    let with_lines = s.infr(&["generate", "q", "--from", &seed.from.to_string(), "--to", &seed.to.to_string()]);
+    assert_eq!(with_lines.status, 0, "{}", with_lines.stderr);
+    assert_eq!(versions_of(&s, "q", "overview"), 2);
 }
 
 fn versions_of(s: &Server, project: &str, slug: &str) -> usize {

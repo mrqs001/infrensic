@@ -238,7 +238,8 @@
       "id": "routes",
       "options": {
         "limit": 3,
-        "tone": "traffic"
+        "tone": "traffic",
+        "unit": "req/s"
       },
       "queries": [
         {

@@ -5,6 +5,8 @@
 
 /** A JSON number's text as a number, or as a BigInt when it is a whole number a number would round. */
 export function readNumber(text: string): number | bigint {
+  // Fast path: any number shorter than 16 characters is always representable as a JS number.
+  if (text.length < 16) return Number(text);
   if (/^-?\d+$/.test(text)) {
     const n = Number(text);
     return Number.isSafeInteger(n) ? n : BigInt(text);

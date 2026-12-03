@@ -401,3 +401,10 @@ test("the world is read only when a geo panel is drawn", async ({ page, context 
   expect(worlds).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
+
+test("a country without an outline keeps its name in the list", async ({page, context}) => {
+  const {api} = landing(dashboard("standin", "Places", [geo("places","country")]), () => [country("SG", 12)], () => "none");
+  await serve(context, api);
+  await open(page, heldAt);
+  await expect(panel(page, "places").locator(".place-name")).toHaveText("Singapore");
+});

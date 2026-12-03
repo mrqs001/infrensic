@@ -5,15 +5,15 @@
 
 .panel-frame[data-type="living-drawing"] {
   background:
-    radial-gradient(60% 90% at 36% 42%, rgba(56, 116, 196, 0.15) 0%, rgba(56, 116, 196, 0) 70%),
-    radial-gradient(40% 70% at 78% 60%, rgba(167, 139, 250, 0.05) 0%, rgba(167, 139, 250, 0) 70%),
+    radial-gradient(rgba(148, 163, 184, 0.13) 1px, transparent 1px),
+    radial-gradient(60% 90% at 36% 42%, rgba(59, 158, 255, 0.08) 0%, rgba(59, 158, 255, 0) 70%),
     var(--stage);
-  border-color: var(--stage-rule);
-  border-radius: 14px;
+  background-size: 20px 20px, 100% 100%, 100% 100%;
+  border-color: var(--rule);
+  border-radius: 12px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    inset 0 0 60px rgba(120, 170, 255, 0.025),
-    0 18px 40px -24px rgba(0, 0, 0, 0.8);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 16px 36px -22px rgba(0, 0, 0, 0.85);
 }
 
 .drawing {
@@ -88,22 +88,22 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 1px;
+  gap: 2px;
   width: 184px;
   margin: 0;
-  padding: 9px 12px 10px;
+  padding: 10px 12px 11px 14px;
   font: inherit;
   text-align: left;
   color: var(--ink);
-  background: linear-gradient(180deg, #112135 0%, var(--part) 55%, #0b1522 100%);
-  border: 1.5px solid var(--wears);
-  border-radius: 12px;
+  background: linear-gradient(180deg, #182336 0%, var(--part) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
   box-shadow:
-    0 0 18px 0 var(--glow-of),
-    0 0 2px 0 var(--glow-of),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 10px 22px -14px rgba(0, 0, 0, 0.9);
+    inset 3px 0 0 var(--wears),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 24px -12px rgba(0, 0, 0, 0.9);
   cursor: default;
+  transition: border-color 130ms ease, transform 130ms ease, box-shadow 130ms ease;
   /* React Flow leaves a node it does not drag or select to the pane; its part's button is its own. */
   pointer-events: all;
 }
@@ -113,11 +113,12 @@
 }
 
 .part.opens:hover {
+  border-color: rgba(148, 163, 184, 0.38);
+  transform: translateY(-1px);
   box-shadow:
-    0 0 24px 2px var(--glow-of),
-    0 0 2px 0 var(--glow-of),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 10px 22px -14px rgba(0, 0, 0, 0.9);
+    inset 3px 0 0 var(--wears),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 14px 28px -12px rgba(0, 0, 0, 0.95);
 }
 
 .part:focus-visible {
@@ -127,29 +128,31 @@
 
 .part.wears-fine {
   --wears: var(--state-fine);
-  --glow-of: rgba(62, 224, 196, 0.35);
+  --glow-of: rgba(62, 224, 196, 0.12);
 }
 
 .part.wears-slow {
   --wears: var(--state-slow);
-  --glow-of: rgba(255, 184, 77, 0.35);
-  background: linear-gradient(180deg, #24200f 0%, #1a160d 100%), #1f1a10;
+  --glow-of: rgba(255, 184, 77, 0.22);
+  border-color: rgba(255, 184, 77, 0.35);
+  background: linear-gradient(180deg, #252014 0%, #19160e 100%);
 }
 
 .part.wears-failing {
   --wears: var(--state-failing);
-  --glow-of: rgba(255, 92, 138, 0.35);
-  background: linear-gradient(180deg, #26172a 0%, #1a111b 100%), #1f1420;
+  --glow-of: rgba(255, 92, 138, 0.25);
+  border-color: rgba(255, 92, 138, 0.42);
+  background: linear-gradient(180deg, #2a1722 0%, #1c1018 100%);
 }
 
 .part.wears-unknown {
   --wears: var(--state-unknown);
-  --glow-of: rgba(109, 122, 139, 0.3);
+  --glow-of: rgba(109, 122, 139, 0.15);
 }
 
 .part.wears-traffic {
   --wears: var(--traffic);
-  --glow-of: rgba(167, 139, 250, 0.35);
+  --glow-of: rgba(167, 139, 250, 0.18);
 }
 
 .part-head {
@@ -157,7 +160,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.35;
   color: var(--ink-3);
 }
@@ -168,13 +171,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
-  color: var(--ink-2);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .part-word {
   flex: none;
-  color: var(--ink-3);
+  padding: 0 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--wears) 13%, transparent);
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-weight: 500;
 }
 
 .part-figure.large {

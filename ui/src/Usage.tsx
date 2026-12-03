@@ -45,7 +45,7 @@ const began = (inc: Incarnation) => (inc.first === null ? -1n : big(inc.first));
 
 export function Usage({ workload, scope, frame, hostName }: { workload: WorkloadKey; scope: Scope; frame: ExploreFrame; hostName: (producer: string) => string }) {
   const asked = useQuestion<MetricsAnswer & Said, ExploreFrame>(
-    (signal) => get<MetricsAnswer & Said>("/v1/metrics", { ...workload, from: frame.from, to: frame.to, k: frame.k, members_at: frame.v, ...workloadParams(scope, frame) }, signal),
+    (signal) => get<MetricsAnswer & Said>("/v1/metrics", { ...workload, from: frame.from, to: frame.to, k: frame.k, members_at: frame.v, devices: "no", ...workloadParams(scope, frame) }, signal),
     `metrics ${keyId(workload)} ${frame.what}`,
     frame.refresh,
     frame,

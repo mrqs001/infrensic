@@ -1,6 +1,7 @@
 //! A landing dashboard written from evidence alone.
 //!
-//! **What makes what.** Only evidence that is there and not idle makes anything:
+//! **What makes what.** The busiest part supplies traffic and latency. Each part can also
+//! supply database metrics, host resources, or log rates and observed error levels:
 //! - the drawing, `flow`, of two parts or more, or of one with a connection: each part with its
 //!   figures (its rate, its p95 with `slow_above`, its share failed with `failing_above`), and the
 //!   map's edges with no rate. The project's one part with no counterpart, when it has exactly
@@ -36,18 +37,12 @@
 //! evidence names, which its part opens first. A drawer panel is half the board wide, and
 //! nothing on the grid opening it any more takes it away (`tidied`).
 //!
-//! **The layout** is decided by the set of panels alone: the drawing first, 24 wide and 6, 8 or
-//! 10 high by its parts and its deepest column; then the figures, 4 high; then the plots, 5 high (4 for a row of bars of
-//! 3 or fewer, 6 for a row with a time series whose lines are named by their labels, for its
-//! legend); then the map of places, the slowest requests and the GPU, 6 high. A row holds at
-//! most 6 figures or 3 plots or 3 of the last, rows are split evenly, the panels of a row share its
-//! height, and the last one ends at column 24. The drawing's parts are placed across its stage
-//! edge to edge, left to right by who calls whom, at a stage that is the panel's shape.
+//! The drawing comes first. Traffic, latency, errors, people, databases, resources and logs
+//! each share one row. On a landing with several charts, distribute the available height
+//! among those rows. The drawer has its own layout.
 //!
-//! **Afterwards,** with `kept`, the generator's own current document: its panels whose parts are
-//! still the project's, with the newly possible ones added (a drawing's or tiles' new parts and
-//! figures added to its own), laid out again by the same rules. A document is its own union with
-//! the evidence that made it, so a second run writes nothing new.
+//! The current generated landing contributes candidates for the next run. Check its queries
+//! again, drop figures that no longer answer and use the connections on the current map.
 //!
 //! **A query id names one measure for good:** its kind, metric or field, function or aggregates,
 //! and the unit its figures give it. A new measure under an id the kept panel has for another is
@@ -63,7 +58,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::generate::evidence::{ClientsSeen, DurationHistogram, DurationUnit, Evidence, GpuSeen, HttpCounter, IDLE_BELOW, LogsSeen, PartIs, PartSeen, SpansSeen};
+use crate::generate::evidence::{ClientsSeen, DurationHistogram, DurationUnit, Evidence, GpuSeen, HttpCounter, LogsSeen, PartIs, PartSeen, SpansSeen};
 use crate::projects::Project;
 
 /// A p95 over this many seconds is slow.
@@ -85,9 +80,7 @@ const LINES: u64 = 200;
 
 /// The landing the evidence makes for `project`, an `infrensic.dashboard/1` document; or `None`
 /// when the evidence is incomplete or makes no panel. `kept` is the generator's own current
-/// document, when there is one: the panels are then its panels with the newly possible ones
-/// added, laid out again, and a panel it made is never taken away unless its part has left the
-/// project. With `kept`, evidence that makes nothing new gives `kept` laid out again.
+/// document, when there is one. Its surviving panels are candidates alongside new ones.
 ///
 /// `None` says nothing of why: a caller says it from the evidence, its `said` when it is
 /// incomplete, and "nothing in it makes a panel" otherwise.
@@ -98,11 +91,30 @@ pub fn landing(evidence: &Evidence, project: &Project, kept: Option<&Value>) -> 
 /// [`landing`]'s document, and what it left out, in sentences: each figure that a panel's 16
 /// queries did not hold, and each panel that did not fit the merged landing.
 pub fn landing_and_words(evidence: &Evidence, project: &Project, kept: Option<&Value>) -> (Option<Value>, Vec<String>) {
+    document(evidence, project, kept, true)
+}
+
+pub(crate) fn document(evidence: &Evidence, project: &Project, kept: Option<&Value>, checked: bool) -> (Option<Value>, Vec<String>) {
     if !evidence.complete {
         return (None, Vec::new());
     }
-    let surviving = kept.map(|doc| still_the_projects(doc, project));
+    let mut surviving = kept.map(|doc| still_the_projects(doc, project));
+    if evidence.probing && let Some((panels, _)) = &mut surviving {
+        for p in panels.iter_mut().filter(|p| p["type"] == "living-drawing") {
+            if let Some(options) = p["options"].as_object_mut() { options.remove("edges"); }
+        }
+    }
     let mut made = made(evidence, project, surviving.as_ref().map_or(&[], |(panels, _)| panels.as_slice()));
+    supporting_parts(evidence, project, &mut made);
+    // Current measurements can restore a series trimmed on the last run and change its source.
+    if evidence.probing && let Some((old, variables)) = &mut surviving {
+        for v in variables.iter_mut() {
+            if let Some(current) = made.variables.iter().find(|new| new["name"] == v["name"]) {
+                v.clone_from(current);
+            }
+        }
+        old.retain(|p| !made.panels.iter().any(|new| new["id"] == p["id"] && entries_key(p).is_none()));
+    }
     let mut said = std::mem::take(&mut made.said);
     let (panels, variables) = match surviving {
         Some((panels, variables)) => union(panels, variables, made, &mut said),
@@ -122,6 +134,12 @@ pub fn landing_and_words(evidence: &Evidence, project: &Project, kept: Option<&V
         panels.retain(|p| !omitted.contains(p["id"].as_str().unwrap_or_default()));
         (panels, variables) = tidied(panels, variables);
     }
+    if checked && evidence.probing {
+        said.extend(evidence.unchecked_words());
+        panels.retain(|p| !evidence.unchecked.contains_key(p["id"].as_str().unwrap_or_default()));
+        (panels, variables) = tidied(answered_panels(panels, evidence, &mut said), variables);
+        variables.retain(|v| panels.iter().any(|p| uses(&p["queries"].to_string()).contains(&v["name"].as_str().unwrap_or_default())));
+    }
     if panels.is_empty() {
         return (None, said);
     }
@@ -129,12 +147,93 @@ pub fn landing_and_words(evidence: &Evidence, project: &Project, kept: Option<&V
     doc.insert("schema".into(), json!("infrensic.dashboard/1"));
     doc.insert("title".into(), json!(project.title));
     doc.insert("project".into(), json!(project.name));
-    doc.insert("time".into(), json!({ "default": "1h" }));
+    let age = evidence.to_ns.saturating_sub(evidence.first_ns.unwrap_or(evidence.from_ns).max(evidence.from_ns));
+    let range = [(900, "15m"), (3600, "1h"), (21600, "6h"), (86400, "24h")].into_iter()
+        .find(|(seconds, _)| age <= seconds * 1_000_000_000u64).map_or("24h", |(_, name)| name);
+    doc.insert("time".into(), json!({ "default": range }));
     if !variables.is_empty() {
         doc.insert("variables".into(), Value::Array(variables));
     }
-    doc.insert("panels".into(), Value::Array(laid_out(panels)));
+    doc.insert("panels".into(), Value::Array(landing_layout(panels, checked, &mut said)));
     (Some(Value::Object(doc)), said)
+}
+
+/// Only keep a figure when every side of it answered, and a chart entry when its own query did.
+fn answered_panels(mut panels: Vec<Value>, e: &Evidence, said: &mut Vec<String>) -> Vec<Value> {
+    panels.retain_mut(|p| {
+        let id = p["id"].as_str().unwrap_or_default();
+        let empty = e.empty.get(id).map(Vec::as_slice).unwrap_or_default();
+        if empty.is_empty() && entries_key(p).is_none() {
+            return true;
+        }
+        let has = |id: &str| !empty.iter().any(|q| q == id);
+        let figure = |f: &Value| reads(f).into_iter().all(&has);
+        if let Some(key) = entries_key(p) {
+            for entry in p["options"][key].as_array_mut().into_iter().flatten() {
+                if let Some(figures) = entry.get_mut("figures").and_then(Value::as_array_mut) {
+                    figures.retain(&figure);
+                    let resource = |f: &Value| matches!(f["value"]["field"].as_str(), Some("cpu_cores" | "memory_working_set_bytes" | "memory_rss_bytes"));
+                    if figures.iter().any(|f| !resource(f)) {
+                        figures.retain(|f| !resource(f));
+                    } else {
+                        figures.truncate(1);
+                    }
+                    if figures.is_empty() {
+                        entry.as_object_mut().expect("entry").remove("figures");
+                    }
+                }
+            }
+            if key == "tiles" {
+                p["options"][key].as_array_mut().expect("tiles").retain(|t| !list(t, "figures").is_empty());
+                if list(&p["options"], key).is_empty() {
+                    return false;
+                }
+            } else {
+                for edge in p["options"].get_mut("edges").and_then(Value::as_array_mut).into_iter().flatten() {
+                    if edge.get("rate").is_some_and(|r| !figure(r)) {
+                        edge.as_object_mut().expect("edge").remove("rate");
+                    }
+                }
+            }
+        } else if p["type"] == "timeseries" {
+            if let Some(entries) = p["options"].get_mut("series").and_then(Value::as_array_mut) {
+                entries.retain(|entry| entry["query"].as_str().is_some_and(&has));
+            }
+            if p["id"] == "answered" && empty.iter().any(|q| q == "failed") {
+                p["title"] = json!("Answered requests a second");
+            }
+        } else {
+            return false;
+        }
+        let used = entries_key(p).map(|_| figures_in(p).into_iter().flat_map(reads).map(str::to_string).collect::<BTreeSet<_>>());
+        if let Some(q) = p.get_mut("queries").and_then(Value::as_array_mut) {
+            q.retain(|q| q["id"].as_str().is_some_and(|id| has(id) && used.as_ref().is_none_or(|u| u.contains(id))));
+            if q.is_empty() {
+                p.as_object_mut().expect("panel").remove("queries");
+                return p["type"] == "living-drawing" && !list(&p["options"], "edges").is_empty();
+            }
+        }
+        p["type"] != "living-drawing" || !list(p, "queries").is_empty() || !list(&p["options"], "edges").is_empty()
+    });
+    let metric_errors = panels.iter().any(|p| p["id"] == "failures");
+    let log_errors = panels.iter().any(|p| p["id"] == "http-errors");
+    let mut trace_shown = false;
+    panels.retain(|p| match p["id"].as_str().unwrap_or_default() {
+        "http-errors" => !metric_errors,
+        id if id.starts_with("failed-traces-") => {
+            let show = !metric_errors && !log_errors && !trace_shown;
+            trace_shown |= show;
+            show
+        }
+        _ => true,
+    });
+    if !metric_errors && !log_errors && !trace_shown && !panels.iter().any(|p| p["id"] == "failed") {
+        if e.unchecked.keys().any(|id| matches!(id.as_str(), "failed" | "failures" | "http-errors") || id.starts_with("failed-traces-")) {
+            return panels;
+        }
+        said.push("No HTTP error panel was written. No request metric, log status or failed span answered with errors in this window.".into());
+    }
+    panels
 }
 
 // ---- What each part sent that is busy enough to show. ----
@@ -197,7 +296,7 @@ impl<'a> Busy<'a> {
     /// Where its requests are counted from: its counter, else its histogram's count.
     fn rate(&self) -> Option<Rate<'a>> {
         match (self.counter, self.histogram) {
-            (Some(c), _) => Some(Rate { name: &c.name, func: "rate", status_key: Some(&c.status_key), route_key: Some(&c.route_key), health: self.health_on(&c.route_key) }),
+            (Some(c), _) => Some(Rate { name: &c.name, func: "rate", status_key: c.status_key.as_deref(), route_key: c.route_key.as_deref(), health: c.route_key.as_deref().and_then(|k| self.health_on(k)) }),
             (None, Some(h)) => Some(Rate { name: &h.name, func: "count_rate", status_key: h.status_key.as_deref(), route_key: h.route_key.as_deref(), health: None }),
             _ => None,
         }
@@ -217,7 +316,7 @@ impl<'a> Busy<'a> {
     /// The health condition on the histogram's route label, when it is the counter's.
     fn histogram_health(&self) -> Option<String> {
         let (c, h) = (self.counter?, self.histogram?);
-        (h.route_key.as_deref() == Some(c.route_key.as_str())).then(|| self.health_on(&c.route_key)).flatten()
+        c.route_key.as_deref().filter(|k| Some(*k) == h.route_key.as_deref()).and_then(|k| self.health_on(k))
     }
 
     /// The routes besides health the counter saw.
@@ -506,6 +605,27 @@ pub(crate) fn made(e: &Evidence, project: &Project, kept: &[Value]) -> Made {
     let mut edges: Vec<(&str, &str, Option<Value>)> = Vec::new();
     for b in outside.into_iter().chain(parts.iter().filter(|b| outside.is_none_or(|o| o.index != b.index))) {
         let (mut figures, mut queries) = figures_of(b);
+        let seen = e.parts.iter().find(|p| p.id == b.id).expect("a drawn part is in the evidence");
+        if figures.is_empty() || (e.probing && seen.resource_at_v.is_some()) {
+            let id = b.id("usage");
+            if let Some(field) = &seen.resource_at_v
+                && let Some(crate::projects::Counterpart::Workload(key)) = project.part(b.id).map(|p| &p.is)
+            {
+                let (unit, label) = match field.as_str() {
+                    "cpu_cores" => ("cores", "CPU"),
+                    "memory_rss_bytes" => ("bytes", "resident memory"),
+                    _ => ("bytes", "memory working set"),
+                };
+                queries.push(workload_query(&id,key));
+                figures.push(json!({"value":{"query":id,"field":field},"unit":unit,"label":label}));
+            } else if seen.logs.is_some() && seen.counters.is_empty() && seen.histograms.is_empty() && seen.spans.is_none() {
+                queries.push(log_stats(&id, Some(b.id), vec!["count".into()], vec![]));
+                figures.push(json!({"value":{"query":id,"field":"count"},"unit":"lines/s","label":"lines a second","per_second":true}));
+            } else if let Some((name, (_,label,func,unit))) = seen.instruments.iter().filter_map(|name| Some((name, db_metric(name)?))).find(|(_, (id, ..))| *id != "database-cache") {
+                queries.push(series(&id,name,func,b.id,60,Value::Null,vec![]));
+                figures.push(json!({"value":{"query":id},"unit":unit,"label":label}));
+            }
+        }
         if outside.is_some_and(|o| o.index == b.index)
             && let Some(q) = &people_query
         {
@@ -523,12 +643,12 @@ pub(crate) fn made(e: &Evidence, project: &Project, kept: &[Value]) -> Made {
             edges.push((o.id, b.id, fits.then_some(rate)));
         }
     }
-    for x in e.edges.iter().filter(|x| (x.connections as f64) >= IDLE_BELOW && project.part(&x.from_part).is_some() && project.part(&x.to_part).is_some()) {
+    for x in e.edges.iter().filter(|x| x.connections > 0 && project.part(&x.from_part).is_some() && project.part(&x.to_part).is_some()) {
         if !edges.iter().any(|(from, to, _)| *from == x.from_part && *to == x.to_part) {
             edges.push((&x.from_part, &x.to_part, None));
         }
     }
-    let something = parts.iter().any(Busy::is_busy) || !edges.is_empty();
+    let something = parts.iter().any(Busy::is_busy) || shown.iter().any(|(_,f)| !f.is_empty()) || !edges.is_empty();
     let mut said = Vec::new();
     if something && (parts.len() >= 2 || !edges.is_empty()) {
         let instruments: Vec<&str> = ["answered", "failures", "slowest", "route-latency", "routes", "latency"].into_iter().filter(|id| panels.iter().any(|p| p["id"] == *id)).take(3).collect();
@@ -551,6 +671,10 @@ pub(crate) fn made(e: &Evidence, project: &Project, kept: &[Value]) -> Made {
             })
             .collect();
         panels.append(&mut lines);
+        if edges.len() > 400 {
+            said.push(format!("The drawing holds 400 connections. Left out {} more.", edges.len() - 400));
+            edges.truncate(400);
+        }
         let edges: Vec<Value> = edges.iter().map(|(from, to, rate)| object(vec![("from_part", json!(from)), ("to_part", json!(to)), ("rate", rate.clone().unwrap_or(Value::Null))])).collect();
         said.append(&mut flow.said);
         panels.push(panel("flow", "living-drawing", &project.title, object(vec![("parts", json!(drawn)), ("edges", json!(edges))]), flow.queries.clone()));
@@ -566,16 +690,179 @@ pub(crate) fn made(e: &Evidence, project: &Project, kept: &[Value]) -> Made {
     Made { panels, variables, said }
 }
 
+/// A catalogue name and the measure it reports. A metric is only proposed for its own part.
+pub(crate) fn db_metric(name: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
+    Some(match name.strip_suffix("_total").unwrap_or(name) {
+        "pg_stat_database_numbackends" => ("database-connections", "Database connections", "last", "connections"),
+        "pg_stat_database_xact_commit" | "pg_stat_database_xact_rollback" => ("database-transactions", "Database transactions", "rate", "/s"),
+        "pg_database_size_bytes" | "pg_stat_database_size" => ("database-size", "Database size", "last", "bytes"),
+        "pg_stat_database_deadlocks" => ("database-deadlocks", "Database deadlocks", "rate", "/s"),
+        "pg_up" => ("database-up", "Database reachable", "last", ""),
+        "pg_stat_database_blks_hit" | "pg_stat_database_blks_read" => ("database-cache", "Database cache hit ratio", "rate", "%"),
+        _ => return None,
+    })
+}
+
+fn workload_query(id: &str, key: &infr_resolve::WorkloadKey) -> Value {
+    json!({ "id": id, "kind": "workload-metrics", "workload": key })
+}
+
+/// Each plot shares one unit. Multiple parts get independently scoped queries and labels.
+fn add_series(panels: &mut Vec<Value>, id: &str, title: &str, unit: &str, q: Value, field: Option<&str>, label: &str, said: &mut Vec<String>) {
+    let at = panels.iter().position(|p| p["id"] == id).unwrap_or_else(|| {
+        panels.push(panel(id, "timeseries", title, json!({ "unit": unit, "series": [] }), vec![]));
+        panels.len() - 1
+    });
+    let p = &mut panels[at];
+    if list(p, "queries").len() == MAX_QUERIES {
+        said.push(format!("{title} already reads {MAX_QUERIES} queries. Left out {label}."));
+        return;
+    }
+    let entry = object(vec![("query", q["id"].clone()), ("field", json!(field)), ("label", json!(label.chars().take(60).collect::<String>()))]);
+    push_to(&mut p["options"], "series", entry);
+    push_to(p, "queries", q);
+}
+
+fn supporting_parts(e: &Evidence, project: &Project, made: &mut Made) {
+    for (i, seen) in e.parts.iter().enumerate() {
+        let Some(part) = project.part(&seen.id) else { continue };
+        let title = part.title.as_deref().unwrap_or(&part.id);
+        let id = format!("p{i}");
+        // A quieter part can be the only source of HTTP failures. Keep one measured plot.
+        if e.probing {
+            for (j, counter) in seen.counters.iter().enumerate() {
+                let Some(status) = &counter.status_key else { continue };
+                let already_read = made
+                    .panels
+                    .iter()
+                    .filter(|p| p["id"] == "failures")
+                    .flat_map(|p| list(p, "queries"))
+                    .any(|q| q["part"] == part.id && q["name"] == counter.name);
+                if already_read {
+                    continue;
+                }
+                let health = counter
+                    .route_key
+                    .as_ref()
+                    .filter(|_| !counter.health_routes.is_empty())
+                    .map(|key| format!("label.{key}!~{}", counter.health_routes.join("|")));
+                let field = format!("label.{status}");
+                let q = series(
+                    &format!("status-{i}-{j}"),
+                    &counter.name,
+                    "rate",
+                    &part.id,
+                    300,
+                    conditions([health, Some(format!("{field}=~[45][0-9][0-9]"))]),
+                    vec![("by", json!([field]))],
+                );
+                add_series(&mut made.panels, "failures", "Errors by status, a second", "req/s", q, None, title, &mut made.said);
+            }
+        }
+        for (j, name) in seen.instruments.iter().enumerate() {
+            if name == "kube_pod_container_status_restarts_total" {
+                let q = series(&id, name, "increase", &part.id, 60, Value::Null, vec![]);
+                add_series(&mut made.panels, "restarts", "Container restarts per minute", "", q, None, title, &mut made.said);
+                continue;
+            }
+            let Some((panel_id, heading, func, unit)) = db_metric(name) else { continue };
+            if panel_id == "database-cache" {
+                let cache = format!("database-cache-{i}");
+                if !name.contains("blks_hit") || made.panels.iter().any(|p| p["id"] == cache) {
+                    continue;
+                }
+                let Some(read) = seen.instruments.iter().find(|n| n.contains("blks_read")) else { continue };
+                // One name-pattern query adds the rates of hits and reads before the ratio.
+                let both = format!("~^({name}|{read})$");
+                let q = |id, name: &str| series(id, name, "rate", &part.id, 300, Value::Null, vec![]);
+                made.panels.push(panel(
+                    &cache,
+                    "stat",
+                    &format!("{heading} · {title}").chars().take(200).collect::<String>(),
+                    json!({"figure":{"value":{"ratio":["hits","accesses"]},"unit":"%"}}),
+                    vec![q("hits", name), q("accesses", &both)],
+                ));
+                continue;
+            }
+            let label = if panel_id == "database-transactions" {
+                format!("{title} {}", if name.contains("commit") { "commits" } else { "rollbacks" })
+            } else {
+                title.to_string()
+            };
+            let aggregation = if panel_id == "database-up" { vec![("agg", json!("min"))] } else { vec![] };
+            let q = series(&format!("p{i}-{j}"), name, func, &part.id, 60, Value::Null, aggregation);
+            add_series(&mut made.panels, panel_id, heading, unit, q, None, &label, &mut made.said);
+        }
+        if let crate::projects::Counterpart::Workload(key) = &part.is {
+            for field in &seen.resources {
+                let (panel_id, heading, unit) =
+                    if field == "cpu_cores" { ("cpu", "CPU by part", "cores") } else { ("memory", "Memory working set by part", "bytes") };
+                add_series(&mut made.panels, panel_id, heading, unit, workload_query(&id, key), Some(field), title, &mut made.said);
+            }
+        }
+        if let Some(logs) = &seen.logs {
+            if let Some(field) = &logs.status_field {
+                let q =
+                    log_stats(&id, Some(&part.id), vec!["count".into()], vec![("by", json!([field])), ("where", json!([format!("{field}=~[45][0-9][0-9]")]))]);
+                add_series(&mut made.panels, "http-errors", "HTTP errors by status", "requests", q, None, title, &mut made.said);
+            }
+            if seen.counters.is_empty() && seen.histograms.is_empty() && seen.spans.is_none() && seen.instruments.is_empty() {
+                if !made.panels.iter().any(|p| p["id"] == "lines" && p["queries"][0]["part"] == part.id) {
+                    let at = made.panels.iter().position(|p| p["id"] == "log-rates").unwrap_or_else(|| {
+                        made.panels.push(panel("log-rates", "health", "Log lines a second", json!({"tiles":[]}), vec![]));
+                        made.panels.len() - 1
+                    });
+                    let rates = &mut made.panels[at];
+                    if list(rates, "queries").len() < MAX_QUERIES {
+                        let rate = json!({"value":{"query":id,"field":"count"},"unit":"lines/s","label":"lines a second","per_second":true});
+                        push_to(&mut rates["options"], "tiles", json!({"part":part.id,"figures":[rate]}));
+                        push_to(rates, "queries", log_stats(&id, Some(&part.id), vec!["count".into()], vec![]));
+                    } else {
+                        made.said.push(format!("Log rates already reads {MAX_QUERIES} queries. Left out {title}."));
+                    }
+                }
+                if let Some(field) = &logs.level_field {
+                    let q = log_stats(
+                        &id,
+                        Some(&part.id),
+                        vec!["count".into()],
+                        vec![("by", json!([field])), ("where", json!([format!("{field}=~(?i)(error|err|fatal|critical|panic).*")]))],
+                    );
+                    add_series(&mut made.panels, "log-errors", "Log errors by level", "lines", q, None, title, &mut made.said);
+                }
+            }
+        }
+        if seen.spans.is_some() && e.probing {
+            let filters = [
+                "attr.http.response.status_code=~[45][0-9][0-9]",
+                "attr.http.status_code=~[45][0-9][0-9]",
+                "attr.status_code=~[45][0-9][0-9]",
+                "attr.http_status_code=~[45][0-9][0-9]",
+                "status=error",
+            ];
+            let q = json!({"id":"errors","kind":"traces","part":part.id,"order":"errors","or":filters,"limit":20});
+            made.panels.push(panel(
+                &format!("failed-traces-{i}"),
+                "table",
+                &format!("{title} failed requests").chars().take(200).collect::<String>(),
+                Value::Null,
+                vec![q],
+            ));
+        }
+    }
+}
+
 /// The busiest part's instruments, and the route variable they read.
 fn instruments(m: &Busy, panels: &mut Vec<Value>, variables: &mut Vec<Value>) {
     let part = m.id;
     let rate = m.rate();
     // A route label of two routes or more besides health: the reader picks one, or any.
-    let var = m.counter.filter(|_| m.routes() >= 2).map(|c| {
+    let var = m.counter.filter(|_| m.routes() >= 2).and_then(|c| {
+        let key = c.route_key.as_deref()?;
         variables.push(json!({ "name": "route", "title": "Route", "any": true, "query": { "kind": "label-values", "metric": c.name, "label": c.route_key, "part": part } }));
-        format!("label.{}=$route", c.route_key)
+        Some(format!("label.{key}=$route"))
     });
-    let var_on = |key: Option<&str>| var.clone().filter(|_| key.is_some() && key == m.counter.map(|c| c.route_key.as_str()));
+    let var_on = |key: Option<&str>| var.clone().filter(|_| key.is_some() && key == m.counter.and_then(|c| c.route_key.as_deref()));
     if let Some(r) = &rate {
         let v = var_on(r.route_key);
         let q = |id: &str, status: Option<String>, window: u64, by: Value| series(id, r.name, r.func, part, window, conditions([r.health.clone(), status, v.clone()]), vec![("by", by)]);
@@ -652,7 +939,7 @@ fn instruments(m: &Busy, panels: &mut Vec<Value>, variables: &mut Vec<Value>) {
         // The routes the counter saw are known: as many bars as there are, at most 6.
         let limit = if m.counter.is_some() { m.routes().clamp(1, 6) } else { 6 };
         let q = series("by-route", r.name, r.func, part, 300, conditions([r.health.clone()]), vec![("by", json!([format!("label.{key}")]))]);
-        panels.push(panel("routes", "bars", "Most used routes", json!({ "limit": limit, "tone": "traffic" }), vec![q]));
+        panels.push(panel("routes", "bars", "Most used routes", json!({ "limit": limit, "unit": "req/s", "tone": "traffic" }), vec![q]));
     }
 }
 
@@ -688,7 +975,8 @@ fn entries_key(p: &Value) -> Option<&'static str> {
 /// `kept`'s panels and variables, less each part that has left the project: a panel that reads
 /// such a part goes whole, and a drawing or tiles lose its entry, its figures and its queries.
 fn still_the_projects(kept: &Value, project: &Project) -> (Vec<Value>, Vec<Value>) {
-    let ours = |q: &Value| part_of(q).is_none_or(|p| project.part(p).is_some());
+    let ours = |q: &Value| part_of(q).is_none_or(|p| project.part(p).is_some()) && (q["kind"] != "workload-metrics" ||
+        project.parts.iter().any(|p| matches!(&p.is, crate::projects::Counterpart::Workload(key) if json!(key) == q["workload"])));
     let mut panels = Vec::new();
     for p in list(kept, "panels") {
         let mut p = p.clone();
@@ -842,7 +1130,7 @@ fn push_to(entry: &mut Value, field: &str, item: Value) {
 }
 
 /// Every figure of a drawing or tiles: its entries' figures and its edges' rates.
-fn figures_in(p: &Value) -> Vec<&Value> {
+pub(super) fn figures_in(p: &Value) -> Vec<&Value> {
     let entries = list(&p["options"], "parts").iter().chain(list(&p["options"], "tiles"));
     entries.flat_map(|e| list(e, "figures")).chain(list(&p["options"], "edges").iter().filter_map(|e| e.get("rate"))).collect()
 }
@@ -1052,6 +1340,67 @@ fn split(n: u64, parts: u64) -> Vec<u64> {
 pub(crate) fn laid_out(panels: Vec<Value>) -> Vec<Value> {
     let (drawer, panels): (Vec<Value>, Vec<Value>) = panels.into_iter().partition(crate::schema::in_drawer);
     let mut out = on_the_grid(panels);
+    out.extend(drawer);
+    out
+}
+
+/// Keep each concern on one row, in reading order. Drawer sizes belong to the drawer.
+fn landing_layout(panels: Vec<Value>, checked: bool, said: &mut Vec<String>) -> Vec<Value> {
+    let (drawer, grid): (Vec<_>, Vec<_>) = panels.into_iter().partition(crate::schema::in_drawer);
+    let mut rows: BTreeMap<usize, Vec<Value>> = BTreeMap::new();
+    for p in grid {
+        let row = match p["id"].as_str().unwrap_or_default() {
+            "flow" => 0,
+            "requests" | "parts" | "answered" | "routes" => 1,
+            "latency" | "route-latency" | "slowest" | "slowest-requests" => 2,
+            "failed" | "failures" | "http-errors" | "failed-traces" => 3,
+            "people" | "places" => 4,
+            id if id.starts_with("failed-traces-") => 3,
+            id if id.starts_with("database-") => 5,
+            "cpu" | "memory" | "restarts" | "gpu" => 6,
+            _ => 7,
+        };
+        rows.entry(row).or_default().push(p);
+    }
+    let height = |row: usize, panels: &[Value]| {
+        if row == 0 {
+            height_of(&panels[0], 0)
+        } else if panels.iter().all(|p| p["type"] == "stat") {
+            4
+        } else {
+            8
+        }
+    };
+    let used: u64 = rows.iter().map(|(row, panels)| height(*row, panels)).sum();
+    let charts = rows.iter().filter(|(row, panels)| **row != 0 && height(**row, panels) == 8).count();
+    // At 42 px per grid unit, 54 units fill the tall overview beneath the board controls.
+    // Small landings keep their natural size; extra space goes to charts and tables.
+    let mut extra = if charts >= 3 { split(54u64.saturating_sub(used), charts as u64) } else { Vec::new() }.into_iter();
+    let mut out = Vec::new();
+    let mut y = 0;
+    for (row, mut panels) in rows {
+        panels.sort_by_key(|p| band_of(p));
+        if checked && panels.len() > COLUMNS as usize {
+            let omitted = panels.split_off(COLUMNS as usize);
+            let names: Vec<_> = omitted.iter().filter_map(|p| p["id"].as_str()).collect();
+            said.push(format!("A concern fits {COLUMNS} panels across the board. Left out {}.", names.join(", ")));
+        }
+        let base = height(row, &panels);
+        let h = base + if row != 0 && base == 8 { extra.next().unwrap_or(0) } else { 0 };
+        for group in panels.chunks_mut(COLUMNS as usize) {
+            let mut x = 0;
+            let widths = split(COLUMNS, group.len() as u64);
+            for (p, w) in group.iter_mut().zip(widths) {
+                p["grid"] = json!({ "x": x, "y": y, "w": w, "h": h });
+                if row == 0 {
+                    place_parts(p, h);
+                }
+                x += w;
+            }
+            y += h;
+        }
+        out.extend(panels);
+    }
     out.extend(drawer);
     out
 }

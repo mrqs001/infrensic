@@ -1,6 +1,6 @@
 # Install Infrensic and open your first dashboard
 
-Use the Linux x86-64 release on Ubuntu 24.04 with systemd, Docker using the systemd cgroup driver, at least 5 GiB of available memory and 64 GiB of free space under `/var/lib`. The server and page run on the host. Docker runs the two databases. The first agent observes this host. The example project is `orchard`. Use the `service.name` your app already sends as the project name.
+Use the Linux x86-64 release on Ubuntu 24.04 with systemd, Docker Engine or rootful Podman using systemd on cgroup v2, at least 5 GiB of available memory and 64 GiB of free space under `/var/lib`. The server and page run on the host. The selected runtime runs the two databases. The first agent observes this host. The example project is `orchard`. Use the `service.name` your app already sends as the project name.
 
 ## Start the server
 
@@ -32,7 +32,9 @@ infr projects
 
 Later commands run from that same verified bundle. Systemd may remove files under `/var/tmp` that are 30 days old. Keep the archive and the publisher SHA-256, and run the block again with a later command in place of the last two lines when the bundle is older than that.
 
-On a clean host, install Docker first with `sudo apt-get update && sudo apt-get install docker.io` and `sudo systemctl enable --now docker`. Rerunning the same release resumes the installation. A listener change probes a changed address before switching and keeps the original environment until the candidate answers. After interruption, rerun the server command as the original owner to recover the previous listeners. Keep its receipt. It names the page, the owner's login file, the project token, the CA and the inventory.
+On a clean host, run `sudo apt-get update`, then install either `docker.io` and start it with `sudo systemctl enable --now docker`, or install `podman`. The first server install chooses Docker when `docker.service` is loaded and the local socket at `/run/docker.sock` answers as Docker Engine. Otherwise it checks for rootful Podman. The inventory records this choice. Later commands require the same runtime. Older inventories use Docker. The Podman path invokes `/usr/bin/podman` directly and needs no Podman socket or service. Rootless Podman and the `podman-docker` shim are not used.
+
+Rerunning the same release resumes the installation. A listener change probes a changed address before switching and keeps the original environment until the candidate answers. After interruption, rerun the server command as the original owner to recover the previous listeners. Keep its receipt. It names the page, the owner's login file, the project token, the CA and the inventory.
 
 ## Add the exporter
 
@@ -226,7 +228,7 @@ After an interruption rerun the identical command from the same bundle. Keep its
 
 ## Restore a backup
 
-From a bundle with the lifecycle commands, run the following with the SHA-256 that you kept when the backup finished. On a replacement host install Docker and provide the original login account with the same numeric UID, home and login-file groups. Restore makes the service account. Fence the original host first so two copies of the enrolled identity cannot send. An agent-only backup belongs on its original host.
+From a bundle with the lifecycle commands, run the following with the SHA-256 that you kept when the backup finished. On a replacement host install the runtime recorded in the backup and provide the original login account with the same numeric UID, home and login-file groups. Restore makes the service account. Fence the original host first so two copies of the enrolled identity cannot send. An agent-only backup belongs on its original host.
 
 ```sh
 sudo ./install restore /srv/infrensic-backups/before-change --expect-sha256 SHA256
@@ -238,7 +240,7 @@ A backup made before this manifest format needs its earlier reader. Restore name
 
 Restore verifies the seal, every archived member and the saved inventory before it stops a service. It sets each owner, mode and link from its own table, and refuses a backup that has a different one. It writes the service settings, such as the database images, from the saved inventory and this release. Leave free space under `/var/lib` for the staged backup.
 
-The installation then pauses for the tree replacement and service checks. The previous configuration, data and release stay on the same disks until the restored installation passes its checks. If a check or unit installation fails, restore puts the original trees, units, network and service states back. Recovery checks the installation label and Docker ID before removing a candidate network. A restore that stops before it replaces the trees removes its staging and anything it added, such as the service account on an empty host. If restore stops between these points, rerun the same command: it continues or puts the previous installation back.
+The installation then pauses for the tree replacement and service checks. The previous configuration, data and release stay on the same disks until the restored installation passes its checks. If a check or unit installation fails, restore puts the original trees, units, network and service states back. Recovery checks the installation label and network ID before removing a candidate network. A restore that stops before it replaces the trees removes its staging and anything it added, such as the service account on an empty host. If restore stops between these points, rerun the same command: it continues or puts the previous installation back.
 
 Writes stay closed until the restored installation passes its checks. The restore then records that it is complete. Keep the printed backup seal. After completion the inventory retains the operation ID and seal. Repeating the restore with that seal reports the completed operation and preserves later writes, including after another backup. Server releases before the write pause (including `622c96d`, `34df884` and `4991662`) cannot hold telemetry, agent records and dashboard edits through these checks. Restore refuses those targets before staging or stopping a service.
 
@@ -266,6 +268,6 @@ sudo ./install uninstall --purge
 
 The installer stops before it changes a unit, drop-in, slice or container that it cannot prove belongs to this installation. Move the other one aside, then rerun the command. If the installer reports a missing, invalid or mismatched inventory, stop. From a trusted backup of this host compare the installation ID in the inventory with the root-owned `/var/lib/infrensic/.infrensic-id` and the producer with `/var/lib/infrensic/agent/identity/producer-id`. Restore the matching inventory as root with mode 0600. For a predecessor without a marker, check the enrolled producer and the server’s `INSTALL_ID` in `/etc/infrensic/install.env`. If you cannot establish that match, keep both trees and recover from a known complete backup on a fresh machine.
 
-Purge lists the data to erase and waits for the project name (on an agent-only host, the producer ID). It also removes the credentials, inventory, installed account and unused image pins that this installation pulled. External backups survive. Purge ends data collection until a fresh install or restore. The verified bundle under `/var/tmp` is yours. Remove it with `sudo rm -r` on that directory after purge.
+Purge lists the data to erase and waits for the project name (on an agent-only host, the producer ID). It also removes the credentials, inventory, installed account and unused Docker image pins that this installation pulled. On Podman, purge retains unlabelled registry images in the local image store. External backups survive. Purge ends data collection until a fresh install or restore. The verified bundle under `/var/tmp` is yours. Remove it with `sudo rm -r` on that directory after purge.
 
 One thing stays until the next boot and is not Infrensic's to remove: the kernel mounts `tracefs` at `/sys/kernel/debug/tracing` by itself the first time a program opens that directory, and the agent's probes are such a program. It holds no data of the installation.

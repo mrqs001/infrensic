@@ -38,7 +38,7 @@ import { MAP } from "./readings";
 import type { Answered, PanelType, Request, Snapshot, Wanted } from "./registry";
 import { bindingOf, filled, requestOf } from "./request";
 
-export const BOUNDS = { inFlight: 6, waiting: 256, kept: 256, keptBytes: 64 * 1024 * 1024 } as const;
+export const BOUNDS = { inFlight: 12, waiting: 256, kept: 256, keptBytes: 64 * 1024 * 1024 } as const;
 export const NO_ROOM = "This dashboard asks more than 256 questions at once: this one was not asked.";
 export const NO_ROOM_KEPT = "The board keeps at most 256 answers, 64 MiB in all, and those it shows leave no room for this one: it is not shown.";
 
@@ -306,7 +306,9 @@ export class Asker {
       for (const w of this.wants.values()) if (w.urls.includes(e.url)) w.heard();
       this.changed();
     };
-    ask(e.url, {}, controller.signal).then(
+    // Board workload-metrics panels only read `charts`, never the 4.5 MB host/device arrays.
+    const wireUrl = e.url.startsWith("/v1/metrics?") && !e.url.includes("hosts=") && !e.url.includes("devices=") ? `${e.url}&hosts=no&devices=no` : e.url;
+    ask(wireUrl, {}, controller.signal).then(
       (sent) => {
         // A refusal is kept as its words, whatever text it came in.
         const landed = verified(e.url, sent, this.scopeFrame);

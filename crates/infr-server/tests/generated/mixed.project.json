@@ -1,0 +1,28 @@
+{
+  "landing": "overview",
+  "name": "shop",
+  "parts": [
+    {
+      "id": "api",
+      "source": {
+        "service.name": "api"
+      }
+    },
+    {
+      "from_any_sender": true,
+      "id": "pg",
+      "source": {
+        "service.name": "postgres"
+      }
+    },
+    {
+      "id": "front",
+      "source": {
+        "service.name": "sender-ui"
+      },
+      "title": "Front end"
+    }
+  ],
+  "schema": "infrensic.project/1",
+  "title": "Shop"
+}

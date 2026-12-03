@@ -560,8 +560,8 @@ async fn the_catalogue<S: Store + infr_server::store::Registry>(store: Arc<S>, t
     // For a workload no source is tied to: no names, and the ties say why.
     let (_, a) = get_json(store.clone(), tenant, &format!("{uri}&workload=cluster:lab,K8s,orchard,backend")).await;
     assert_eq!((a["metrics"].as_array().map(Vec::len), a["ties"][0]["used"].as_bool()), (Some(0), Some(false)), "{}", a["ties"]);
-    // While four questions run, it waits its turn.
-    let held = infr_server::app_logs::QUESTIONS.acquire_many(4).await.unwrap();
+    // While all question slots are busy, it waits its turn.
+    let held = infr_server::app_logs::QUESTIONS.acquire_many(12).await.unwrap();
     let waiting = {
         let (store, tenant, uri) = (store.clone(), tenant.to_string(), uri.clone());
         tokio::spawn(async move { get_json(store, &tenant, &uri).await })
@@ -1131,7 +1131,7 @@ async fn sql_points_at_one_nanosecond_keep_request_order() {
     let r = reqwest::Client::new().post(&env.clickhouse).header("X-ClickHouse-User", "default").header("X-ClickHouse-Key", &env.password).body(insert).send().await.unwrap();
     assert!(r.status().is_success(), "{}", r.text().await.unwrap());
     for (time, value) in [(at, 3.0), (at + 1_000_000, 11.0)] {
-        let read = infr_server::store::PointsRead { names: vec![], name_pattern: Some("depth".into()), wheres: vec![], ors: vec![], sources: None, from_ns: at, to_ns: time, k: 1, max_points: None, max_bytes: None };
+        let read = infr_server::store::PointsRead { names: vec![], name_pattern: Some("depth".into()), wheres: vec![], ors: vec![], sources: None, from_ns: at, to_ns: time, k: 1, max_points: None, max_bytes: None, step_ns: None, skip_buckets: false };
         let found = store.read_points(&tenant, &read).await.unwrap().unwrap();
         assert_eq!(found[0].values.last(), Some(&value));
     }

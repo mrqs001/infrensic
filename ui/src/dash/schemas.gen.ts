@@ -1252,6 +1252,52 @@ export const SCHEMAS: Record<string, VersionSchemas> = {
                   }
                 }
               }
+            },
+            "expressions": {
+              "type": "array",
+              "maxItems": 8,
+              "description": "Derived lines computed step-by-step from two queries of this panel (e.g. error rate % = errors / total).",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "left",
+                  "right"
+                ],
+                "properties": {
+                  "op": {
+                    "enum": [
+                      "ratio",
+                      "percent",
+                      "sum",
+                      "diff"
+                    ],
+                    "description": "Operation applied at each matching timestamp: ratio (left / right), percent (100 * left / right), sum (left + right), diff (left - right)."
+                  },
+                  "left": {
+                    "$ref": "../dashboard.schema.json#/$defs/name",
+                    "description": "Numerator or left-hand query id."
+                  },
+                  "right": {
+                    "$ref": "../dashboard.schema.json#/$defs/name",
+                    "description": "Denominator or right-hand query id."
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "description": "Display name for the derived series."
+                  },
+                  "state": {
+                    "enum": [
+                      "fine",
+                      "slow",
+                      "failing"
+                    ],
+                    "description": "Optional semantic state colour for the derived series."
+                  }
+                }
+              }
             }
           },
           "additionalProperties": false

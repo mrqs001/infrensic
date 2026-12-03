@@ -34,13 +34,21 @@ import { HOUR, MINUTE, NS, stepOf } from "./time";
 import { scopeKey, scopeOf, type Scope } from "./scope";
 import type { Kind, WorkloadKey } from "./types";
 
-export const MAX_RANGE = 24n * HOUR;
+export const MAX_RANGE = 30n * 24n * HOUR;
 export const DEFAULT_RANGE = HOUR;
 export const PRESETS: { label: string; length: bigint }[] = [
   { label: "15 min", length: 15n * MINUTE },
   { label: "1 h", length: HOUR },
   { label: "6 h", length: 6n * HOUR },
   { label: "24 h", length: 24n * HOUR },
+  { label: "7 d", length: 7n * 24n * HOUR },
+  { label: "30 d", length: 30n * 24n * HOUR },
+];
+export const EXTRA_PRESETS: { label: string; length: bigint }[] = [
+  { label: "5 min", length: 5n * MINUTE },
+  { label: "30 min", length: 30n * MINUTE },
+  { label: "12 h", length: 12n * HOUR },
+  { label: "14 d", length: 14n * 24n * HOUR },
 ];
 
 export type View = "board" | "services" | "logs" | "traces" | "platform" | "map" | "ports" | "hosts";
@@ -124,8 +132,10 @@ function exact(text: string | null): bigint | null {
   return n < 2n ** 64n ? n : null;
 }
 
-/** "15m", "1h", "90s": a following range's length. */
+/** "15m", "1h", "7d", "90s": a following range's length. */
 export function lengthText(length: bigint): string {
+  const day = 24n * HOUR;
+  if (length >= 2n * day && length % day === 0n) return `${length / day}d`;
   if (length % HOUR === 0n) return `${length / HOUR}h`;
   if (length % MINUTE === 0n) return `${length / MINUTE}m`;
   return `${length / NS}s`;

@@ -17,7 +17,7 @@ import type { Reading, State } from "./figures";
 
 export const STATE = { fine: "#3ee0c4", slow: "#ffb84d", failing: "#ff5c8a", unknown: "#6d7a8b" } as const;
 export const TRAFFIC = "#a78bfa";
-export const SERIES = ["#3987e5", "#8a9a10", "#a8449f", "#008300", "#2a9fd6"] as const;
+export const SERIES = ["#3b9eff", "#a3e635", "#e879f9", "#22d3ee", "#fb923c"] as const;
 /** Each series' own dash, in SERIES' order: solid, dashed, dotted, dash-dot, short dash. */
 export const DASHES: readonly (readonly number[] | null)[] = [null, [8, 4], [1, 4], [10, 3, 2, 3], [4, 3]];
 export const PEOPLE_RAMP = ["#513f83", "#6851a5", "#8065c9", "#9b7fed", "#b5a0fc"] as const;
@@ -33,16 +33,16 @@ export const SURFACE = {
   ground: "#080b11",
   glow: "#102033",
   panel: "#10151d",
-  raised: "#151c27",
-  rule: "#1c2531",
-  grid: "#18202b",
-  track: "#202a36",
+  raised: "#161f2d",
+  rule: "#253347",
+  grid: "#1e2a3c",
+  track: "#29384f",
   ink: "#e9eef5",
   ink2: "#b3bdc9",
   ink3: "#8b97a6",
-  part: "#0e1a2a",
-  edge: "#3f6a98",
-  land: "#18202b",
+  part: "#131e30",
+  edge: "#5387bd",
+  land: "#1f2b3f",
 } as const;
 
 /** What a figure wears: its state's colour, violet, or ink. */

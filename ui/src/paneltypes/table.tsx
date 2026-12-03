@@ -136,12 +136,19 @@ const strings = (json: unknown): string[] => list(json).filter((x): x is string 
 function readAnswer(answer: Answer, query: Query, snapshot: Snapshot): Read | { why: string } {
   const json = answer.json;
   const cut = wasCut(answer);
+  function showPart(fields: Map<string, Value>, service: string, id: unknown) {
+    const part = snapshot.project.parts.find((p) => p.id === id);
+    if (part) {
+      for (const key of [service, "resource.service.name"]) if (fields.has(key)) fields.set(key, part.title || part.id);
+    }
+  }
   switch (answer.kind) {
     case "traces": {
       let missing = 0;
       const rows = list(at(json, "traces")).map((t, i): Row => {
         const fields = new Map<string, Value>();
         if (isObject(t)) for (const [k, v] of Object.entries(t)) put(fields, k, v);
+        showPart(fields, "root_service", query.part);
         const lost = at(t, "missing_root") === true;
         if (lost) missing++;
         return { key: `${text(at(t, "trace_id")) ?? ""}#${i}`, fields, ...(lost ? { explained: new Set(ROOT) } : {}) };
@@ -211,6 +218,7 @@ function readAnswer(answer: Answer, query: Query, snapshot: Snapshot): Read | { 
         for (const k of ["trace_id", "span_id"]) if (text(at(l, k))) put(fields, k, at(l, k));
         putAll(fields, "attr.", at(l, "attrs"));
         putAll(fields, "resource.", at(l, "resource"));
+        showPart(fields, "service", query.part);
         return { key: `${String(at(l, "k"))}:${String(at(l, "source_id"))}:${String(at(l, "ordinal"))}:${i}`, fields };
       });
       const order = typeof query.order === "string" ? query.order : "newest";
@@ -233,6 +241,7 @@ function readAnswer(answer: Answer, query: Query, snapshot: Snapshot): Read | { 
         if (isObject(source)) for (const [k, v] of Object.entries(source)) if (k !== "resource") put(fields, k, v);
         putAll(fields, "resource.", at(source, "resource"));
         for (const k of ["part", "in_project", "why"]) put(fields, k, at(s, k));
+        showPart(fields, "service", at(s, "part"));
         const tie = at(s, "tie");
         const tied = at(tie, "Tied");
         const name = text(at(tied, "workload", "name"));

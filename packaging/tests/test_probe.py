@@ -63,7 +63,7 @@ class ProbeTests(unittest.TestCase):
         import subprocess
         with tempfile.TemporaryDirectory() as tmp:
             release = Path(tmp)
-            for name in ("ready.py", "doctor.py", "collector/check.py", "collector/files.py"):
+            for name in ("ready.py", "runtime.py", "doctor.py", "collector/check.py", "collector/files.py"):
                 (release/name).parent.mkdir(exist_ok=True)
                 shutil.copy(doctor.HERE/name, release/name)
             env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
@@ -97,7 +97,7 @@ class ProbeTests(unittest.TestCase):
             etc = Path(tmp)
             (etc/"credentials").mkdir()
             (etc/"credentials/postgres").write_bytes(b"fixture")
-            with patch.object(doctor, "ETC", etc), patch.object(doctor, "output") as run, \
+            with patch.object(doctor, "ETC", etc), patch.object(doctor, "output") as run, patch.object(doctor.runtime, "require"), \
                  patch.object(doctor, "database_container", create=True, return_value={"Id": "f"*64}):
                 doctor.sql("SELECT 1")
             args = run.call_args.args

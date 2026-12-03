@@ -146,8 +146,8 @@
     },
     {
       "grid": {
-        "h": 4,
-        "w": 5,
+        "h": 10,
+        "w": 6,
         "x": 0,
         "y": 6
       },
@@ -183,120 +183,9 @@
     },
     {
       "grid": {
-        "h": 4,
-        "w": 5,
-        "x": 5,
-        "y": 6
-      },
-      "id": "latency",
-      "options": {
-        "also": [
-          {
-            "label": "half under",
-            "unit": "s",
-            "value": {
-              "query": "p50"
-            }
-          }
-        ],
-        "area": {
-          "query": "p95"
-        },
-        "figure": {
-          "slow_above": 1,
-          "unit": "s",
-          "value": {
-            "query": "p95"
-          }
-        }
-      },
-      "queries": [
-        {
-          "fn": "quantile",
-          "id": "p95",
-          "kind": "app-series",
-          "name": "orchard_http_server_request_duration_seconds",
-          "part": "backend",
-          "q": 0.95,
-          "where": [
-            "label.route!~/healthz|/readyz",
-            "label.route=$route"
-          ],
-          "window_s": 60
-        },
-        {
-          "fn": "quantile",
-          "id": "p50",
-          "kind": "app-series",
-          "name": "orchard_http_server_request_duration_seconds",
-          "part": "backend",
-          "q": 0.5,
-          "where": [
-            "label.route!~/healthz|/readyz",
-            "label.route=$route"
-          ],
-          "window_s": 60
-        }
-      ],
-      "title": "Slowest 5% wait over",
-      "type": "stat"
-    },
-    {
-      "grid": {
-        "h": 4,
-        "w": 5,
-        "x": 10,
-        "y": 6
-      },
-      "id": "failed",
-      "options": {
-        "figure": {
-          "failing_above": 0.05,
-          "unit": "%",
-          "value": {
-            "ratio": [
-              "failed",
-              "rate"
-            ]
-          }
-        },
-        "of": 1
-      },
-      "queries": [
-        {
-          "fn": "rate",
-          "id": "failed",
-          "kind": "app-series",
-          "name": "orchard_http_server_requests_total",
-          "part": "backend",
-          "where": [
-            "label.route!~/healthz|/readyz",
-            "label.status_code=~5..",
-            "label.route=$route"
-          ],
-          "window_s": 60
-        },
-        {
-          "fn": "rate",
-          "id": "rate",
-          "kind": "app-series",
-          "name": "orchard_http_server_requests_total",
-          "part": "backend",
-          "where": [
-            "label.route!~/healthz|/readyz",
-            "label.route=$route"
-          ],
-          "window_s": 60
-        }
-      ],
-      "title": "Failed with 5xx",
-      "type": "ring"
-    },
-    {
-      "grid": {
-        "h": 4,
-        "w": 5,
-        "x": 15,
+        "h": 10,
+        "w": 6,
+        "x": 6,
         "y": 6
       },
       "id": "parts",
@@ -425,39 +314,10 @@
     },
     {
       "grid": {
-        "h": 4,
-        "w": 4,
-        "x": 20,
+        "h": 10,
+        "w": 6,
+        "x": 12,
         "y": 6
-      },
-      "id": "people",
-      "options": {
-        "figure": {
-          "label": "client addresses in the range",
-          "tone": "traffic",
-          "value": {
-            "query": "clients"
-          }
-        }
-      },
-      "queries": [
-        {
-          "agg": [
-            "count_distinct:attr.client_ip"
-          ],
-          "id": "clients",
-          "kind": "log-stats"
-        }
-      ],
-      "title": "People in the range",
-      "type": "stat"
-    },
-    {
-      "grid": {
-        "h": 6,
-        "w": 8,
-        "x": 0,
-        "y": 10
       },
       "id": "answered",
       "options": {
@@ -508,10 +368,250 @@
     },
     {
       "grid": {
-        "h": 6,
-        "w": 8,
-        "x": 8,
-        "y": 10
+        "h": 10,
+        "w": 6,
+        "x": 18,
+        "y": 6
+      },
+      "id": "routes",
+      "options": {
+        "limit": 6,
+        "tone": "traffic"
+      },
+      "queries": [
+        {
+          "agg": [
+            "count"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "id": "by-route",
+          "kind": "log-stats",
+          "limit": 20,
+          "part": "backend",
+          "sort": "count:desc",
+          "where": [
+            "attr.route?",
+            "attr.route!~/healthz|/readyz"
+          ]
+        }
+      ],
+      "title": "Most used routes",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 10,
+        "w": 6,
+        "x": 0,
+        "y": 16
+      },
+      "id": "latency",
+      "options": {
+        "also": [
+          {
+            "label": "half under",
+            "unit": "s",
+            "value": {
+              "query": "p50"
+            }
+          }
+        ],
+        "area": {
+          "query": "p95"
+        },
+        "figure": {
+          "slow_above": 1,
+          "unit": "s",
+          "value": {
+            "query": "p95"
+          }
+        }
+      },
+      "queries": [
+        {
+          "fn": "quantile",
+          "id": "p95",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "part": "backend",
+          "q": 0.95,
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "quantile",
+          "id": "p50",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "part": "backend",
+          "q": 0.5,
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Slowest 5% wait over",
+      "type": "stat"
+    },
+    {
+      "grid": {
+        "h": 10,
+        "w": 6,
+        "x": 6,
+        "y": 16
+      },
+      "id": "route-latency",
+      "options": {
+        "unit": "s"
+      },
+      "queries": [
+        {
+          "by": [
+            "label.route"
+          ],
+          "fn": "quantile",
+          "id": "p95",
+          "kind": "app-series",
+          "name": "orchard_http_server_request_duration_seconds",
+          "part": "backend",
+          "q": 0.95,
+          "where": [
+            "label.route!~/healthz|/readyz"
+          ],
+          "window_s": 300
+        }
+      ],
+      "title": "p95 by route",
+      "type": "timeseries"
+    },
+    {
+      "grid": {
+        "h": 10,
+        "w": 6,
+        "x": 12,
+        "y": 16
+      },
+      "id": "slowest",
+      "options": {
+        "limit": 6,
+        "slow_above": 1000,
+        "unit": "ms"
+      },
+      "queries": [
+        {
+          "agg": [
+            "quantile:attr.duration_ms:0.95"
+          ],
+          "by": [
+            "attr.route"
+          ],
+          "id": "by-route",
+          "kind": "log-stats",
+          "limit": 20,
+          "part": "backend",
+          "sort": "quantile:attr.duration_ms:0.95:desc",
+          "where": [
+            "attr.route?",
+            "attr.route!~/healthz|/readyz",
+            "attr.duration_ms>=0"
+          ]
+        }
+      ],
+      "title": "Slowest routes, p95",
+      "type": "bars"
+    },
+    {
+      "grid": {
+        "h": 10,
+        "w": 6,
+        "x": 18,
+        "y": 16
+      },
+      "id": "slowest-requests",
+      "options": {
+        "opens": [
+          "request"
+        ]
+      },
+      "queries": [
+        {
+          "id": "slowest",
+          "kind": "traces",
+          "limit": 20,
+          "order": "duration",
+          "part": "backend",
+          "where": [
+            "name!~(/healthz|/readyz)$"
+          ]
+        }
+      ],
+      "title": "Slowest requests",
+      "type": "table"
+    },
+    {
+      "grid": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "id": "failed",
+      "options": {
+        "figure": {
+          "failing_above": 0.05,
+          "unit": "%",
+          "value": {
+            "ratio": [
+              "failed",
+              "rate"
+            ]
+          }
+        },
+        "of": 1
+      },
+      "queries": [
+        {
+          "fn": "rate",
+          "id": "failed",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.status_code=~5..",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        },
+        {
+          "fn": "rate",
+          "id": "rate",
+          "kind": "app-series",
+          "name": "orchard_http_server_requests_total",
+          "part": "backend",
+          "where": [
+            "label.route!~/healthz|/readyz",
+            "label.route=$route"
+          ],
+          "window_s": 60
+        }
+      ],
+      "title": "Failed with 5xx",
+      "type": "ring"
+    },
+    {
+      "grid": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 26
       },
       "id": "failures",
       "options": {
@@ -566,111 +666,39 @@
     },
     {
       "grid": {
-        "h": 6,
-        "w": 8,
-        "x": 16,
-        "y": 10
-      },
-      "id": "route-latency",
-      "options": {
-        "unit": "s"
-      },
-      "queries": [
-        {
-          "by": [
-            "label.route"
-          ],
-          "fn": "quantile",
-          "id": "p95",
-          "kind": "app-series",
-          "name": "orchard_http_server_request_duration_seconds",
-          "part": "backend",
-          "q": 0.95,
-          "where": [
-            "label.route!~/healthz|/readyz"
-          ],
-          "window_s": 300
-        }
-      ],
-      "title": "p95 by route",
-      "type": "timeseries"
-    },
-    {
-      "grid": {
-        "h": 5,
+        "h": 9,
         "w": 12,
         "x": 0,
-        "y": 16
+        "y": 36
       },
-      "id": "slowest",
+      "id": "people",
       "options": {
-        "limit": 6,
-        "slow_above": 1000,
-        "unit": "ms"
+        "figure": {
+          "label": "client addresses in the range",
+          "tone": "traffic",
+          "value": {
+            "query": "clients"
+          }
+        }
       },
       "queries": [
         {
           "agg": [
-            "quantile:attr.duration_ms:0.95"
+            "count_distinct:attr.client_ip"
           ],
-          "by": [
-            "attr.route"
-          ],
-          "id": "by-route",
-          "kind": "log-stats",
-          "limit": 20,
-          "part": "backend",
-          "sort": "quantile:attr.duration_ms:0.95:desc",
-          "where": [
-            "attr.route?",
-            "attr.route!~/healthz|/readyz",
-            "attr.duration_ms>=0"
-          ]
+          "id": "clients",
+          "kind": "log-stats"
         }
       ],
-      "title": "Slowest routes, p95",
-      "type": "bars"
+      "title": "People in the range",
+      "type": "stat"
     },
     {
       "grid": {
-        "h": 5,
+        "h": 9,
         "w": 12,
         "x": 12,
-        "y": 16
-      },
-      "id": "routes",
-      "options": {
-        "limit": 6,
-        "tone": "traffic"
-      },
-      "queries": [
-        {
-          "agg": [
-            "count"
-          ],
-          "by": [
-            "attr.route"
-          ],
-          "id": "by-route",
-          "kind": "log-stats",
-          "limit": 20,
-          "part": "backend",
-          "sort": "count:desc",
-          "where": [
-            "attr.route?",
-            "attr.route!~/healthz|/readyz"
-          ]
-        }
-      ],
-      "title": "Most used routes",
-      "type": "bars"
-    },
-    {
-      "grid": {
-        "h": 6,
-        "w": 12,
-        "x": 0,
-        "y": 21
+        "y": 36
       },
       "id": "places",
       "options": {
@@ -700,31 +728,42 @@
     },
     {
       "grid": {
-        "h": 6,
-        "w": 12,
-        "x": 12,
-        "y": 21
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 45
       },
-      "id": "slowest-requests",
+      "id": "log-rates",
       "options": {
-        "opens": [
-          "request"
+        "tiles": [
+          {
+            "figures": [
+              {
+                "label": "lines a second",
+                "per_second": true,
+                "unit": "lines/s",
+                "value": {
+                  "field": "count",
+                  "query": "p1"
+                }
+              }
+            ],
+            "part": "frontend"
+          }
         ]
       },
       "queries": [
         {
-          "id": "slowest",
-          "kind": "traces",
-          "limit": 20,
-          "order": "duration",
-          "part": "backend",
-          "where": [
-            "name!~(/healthz|/readyz)$"
-          ]
+          "agg": [
+            "count"
+          ],
+          "id": "p1",
+          "kind": "log-stats",
+          "part": "frontend"
         }
       ],
-      "title": "Slowest requests",
-      "type": "table"
+      "title": "Log lines a second",
+      "type": "health"
     },
     {
       "drawer": true,

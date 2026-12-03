@@ -4,6 +4,41 @@
   "k": 36,
   "from_ns": 1800000000000000000,
   "to_ns": 1800000300000000000,
+  "probing": true,
+  "empty": {
+    "answered": [
+      "failed"
+    ],
+    "failed": [
+      "failed",
+      "rate"
+    ],
+    "failed-traces-0": [
+      "errors"
+    ],
+    "failed-traces-1": [
+      "errors"
+    ],
+    "failures": [
+      "client",
+      "server",
+      "status-1-0"
+    ],
+    "flow": [
+      "api-failed",
+      "api-rate",
+      "api-p95",
+      "api-failed"
+    ],
+    "latency": [
+      "p95",
+      "p50"
+    ],
+    "requests": [
+      "rate"
+    ]
+  },
+  "first_ns": 1800000040000000000,
   "parts": [
     {
       "id": "api",
@@ -37,6 +72,7 @@
         }
       ],
       "logs": {
+        "level_field": "severity",
         "lines": 12,
         "route_field": "attr.http.route",
         "duration_field": {
@@ -73,6 +109,7 @@
       ],
       "histograms": [],
       "logs": {
+        "level_field": "severity",
         "lines": 3,
         "route_field": null,
         "duration_field": null,

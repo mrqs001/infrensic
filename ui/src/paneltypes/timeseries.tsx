@@ -5,14 +5,13 @@
 //   gives its name and its value.
 // - A line is named by its series entry's label, else by its labels' values in the order of its
 //   query's `by`. With two queries or more, its query's label (the entry's, else the query's id)
-//   follows its labels' values: "404, client". Beside the chart a name wraps, never cut.
+//   follows its labels' values: "404, client". Long routes keep their full name in the tooltip and table.
 // - Beside the chart, the legend takes at most 40% of the panel's width; in a panel narrower than
 //   about 420 px it goes under the plot.
 // - A series entry with a state wears that state's colour; then a line with none is the unknown
 //   grey: state colours and the series palette are never mixed. Lines of one colour differ by
 //   their dash.
-// - Past five lines, the five highest over the range are drawn, and the rest are listed beside
-//   the chart with their values at V, 50 at most, then "and 30 more, in the table".
+// - Past five lines, group the rest into Others. The table keeps every original series.
 // - Slots: a line keeps its colour and dash while it is drawn in the panel's snapshots; a line not
 //   drawn in a snapshot gives its slot back, so the five slots are never more.
 // - V is a line on the chart. A click sets V to the time of the step under it, a drag sets the
@@ -27,7 +26,7 @@ import { CheckField, NumberField, SelectField, TextField } from "../board/fields
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { StateIcon } from "../board/StateIcon";
 import type { Query } from "../dash/document";
-import { BOARD_GROUP, V_LINE, alpha, setCrosshair, useBox, useChart, useCrosshair, type EChartsOption } from "../dash/echarts";
+import { BOARD_GROUP, V_LINE, alpha, getCrosshair, setCrosshair, subscribeCrosshair, useBox, useChart, type EChartsOption } from "../dash/echarts";
 import { at, u64, type State } from "../dash/figures";
 import { linesOf, valueAt, type Line } from "../dash/lines";
 import { DASHES, SERIES, STATE, SURFACE, WORD } from "../dash/palette";
@@ -48,16 +47,25 @@ export interface Entry {
   state?: Marked;
 }
 
+export interface DerivedExpr {
+  op: "ratio" | "percent" | "sum" | "diff";
+  left: string;
+  right: string;
+  label?: string;
+  state?: Marked;
+}
+
 export interface TimeseriesOptions {
   unit?: string;
   stacked: boolean;
   min?: number;
   max?: number;
   series: Entry[];
+  expressions: DerivedExpr[];
 }
 
-/** The board's bounds for a chart: five lines drawn, 50 listed, and a table of 100 rows and 20 series a page. */
-export const LINES = { drawn: 5, listed: 50, rows: 100, columns: 20 } as const;
+/** The board's bounds for a chart: five named lines plus Others, and a table of 100 rows and 20 series a page. */
+export const LINES = { drawn: 5, rows: 100, columns: 20 } as const;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -77,7 +85,18 @@ function options(raw: unknown): { options: TimeseriesOptions } | { why: string }
       series.push(e as unknown as Entry);
     }
   }
-  return { options: { unit: o.unit as string | undefined, stacked: o.stacked === true, min: numberOf(o.min) ?? undefined, max: numberOf(o.max) ?? undefined, series } };
+  const expressions: DerivedExpr[] = [];
+  if (o.expressions !== undefined) {
+    if (!Array.isArray(o.expressions)) return { why: "its expressions are not a list" };
+    for (const [i, ex] of o.expressions.entries()) {
+      if (!isObject(ex) || typeof ex.left !== "string" || typeof ex.right !== "string") return { why: `expression ${i + 1} needs left and right query ids` };
+      if (!["ratio", "percent", "sum", "diff"].includes(String(ex.op))) return { why: `expression ${i + 1}'s op must be ratio, percent, sum or diff` };
+      if (ex.state !== undefined && ex.state !== "fine" && ex.state !== "slow" && ex.state !== "failing") return { why: `expression ${i + 1}'s state is not fine, slow or failing` };
+      if (ex.label !== undefined && typeof ex.label !== "string") return { why: `expression ${i + 1}'s label is not text` };
+      expressions.push(ex as unknown as DerivedExpr);
+    }
+  }
+  return { options: { unit: o.unit as string | undefined, stacked: o.stacked === true, min: numberOf(o.min) ?? undefined, max: numberOf(o.max) ?? undefined, series, expressions } };
 }
 
 /** A line as the panel shows it. */
@@ -159,6 +178,61 @@ function readLines(snapshot: Snapshot, o: TimeseriesOptions): { lines: Shown[]; 
       }
     }
   }
+  // Derived cross-query expressions (e.g., error rate % = errors / total * 100).
+  if (o.expressions.length > 0) {
+    const byQuery = new Map<string, Shown[]>();
+    for (const s of lines) {
+      const qid = s.key.split("\u0000")[0];
+      byQuery.set(qid, [...(byQuery.get(qid) ?? []), s]);
+    }
+    const sumQuery = (qid: string): Line | null => {
+      const list = byQuery.get(qid);
+      if (!list || list.length === 0) return null;
+      if (list.length === 1) return list[0].line;
+      const times = [...new Set(list.flatMap((s) => s.line.times))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      const values = times.map((t) => {
+        let sum = 0;
+        let any = false;
+        for (const s of list) {
+          const v = valueAt(s.line, t);
+          if (typeof v === "number") {
+            sum += v;
+            any = true;
+          }
+        }
+        return any ? sum : null;
+      });
+      return { ...list[0].line, times, values, whole: null };
+    };
+    const derived: Shown[] = [];
+    for (const [idx, ex] of o.expressions.entries()) {
+      const l = sumQuery(ex.left);
+      const r = sumQuery(ex.right);
+      if (!l || !r) continue;
+      const times = [...new Set([...l.times, ...r.times])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      const values = times.map((t) => {
+        const lv = valueAt(l, t);
+        const rv = valueAt(r, t);
+        if (typeof lv !== "number" || typeof rv !== "number") return null;
+        if (ex.op === "ratio") return rv === 0 ? null : lv / rv;
+        if (ex.op === "percent") return rv === 0 ? null : (lv / rv) * 100;
+        if (ex.op === "sum") return lv + rv;
+        return lv - rv;
+      });
+      const present = values.filter((v): v is number => v !== null);
+      const line: Line = { ...l, key: `expr:${idx}`, labels: {}, times, values, whole: null };
+      derived.push({
+        key: `expr\u0000${idx}\u0000${ex.op}:${ex.left}:${ex.right}`,
+        name: ex.label || `${ex.left} ${ex.op} ${ex.right}`,
+        line,
+        state: ex.state ?? null,
+        rank: present.length === 0 ? -Infinity : present.reduce((a, b) => a + b, 0) / present.length,
+      });
+    }
+    if (derived.length > 0) {
+      lines.splice(0, lines.length, ...derived);
+    }
+  }
   // Lines of one name, such as two senders' streams of the same labels, are told apart in words.
   const named = new Map<string, Shown[]>();
   for (const s of lines) named.set(s.name, [...(named.get(s.name) ?? []), s]);
@@ -172,12 +246,37 @@ interface Zero {
   why: string;
 }
 
-/** A clean top for an axis over `x`: 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 of its power of ten. */
-function nice(x: number): number {
-  if (!(x > 0)) return 1;
-  const power = 10 ** Math.floor(Math.log10(x));
-  for (const f of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (x <= f * power * (1 + 1e-9)) return Number((f * power).toPrecision(6));
-  return 10 * power;
+const COUNT_UNITS = new Set(["requests", "request", "errors", "error", "lines", "line", "spans", "span", "count", "events", "event"]);
+
+function isCountUnit(unit: string | undefined): boolean {
+  return unit !== undefined && COUNT_UNITS.has(unit.trim().toLowerCase());
+}
+
+/** Clean axis top and tick interval for `min..max` in `unit` (binary steps for bytes, whole integers for counts). */
+function niceScale(min: number, rawMax: number, targetTicks: number, unit: string | undefined): { yMax: number; yStep: number } {
+  const ticks = Math.max(2, targetTicks);
+  const span = rawMax - min;
+  if (!(span > 0)) {
+    const step = isCountUnit(unit) ? 1 : 0.25;
+    return { yMax: min + step * ticks, yStep: step };
+  }
+  const rough = span / ticks;
+  if (unit === "bytes") {
+    let base = 1;
+    while (base * 1024 <= rough && base < 1024 ** 4) base *= 1024;
+    const scaled = rough / base;
+    const mult = [1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1024].find((m) => m >= scaled) ?? 1024;
+    const step = mult * base;
+    const yMax = Math.ceil(rawMax / step - 1e-9) * step;
+    return { yMax: Math.max(yMax, min + step), yStep: step };
+  }
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const factors = isCountUnit(unit) ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10];
+  let step = (factors.find((f) => f * power >= rough - 1e-12) ?? 10) * power;
+  if (isCountUnit(unit)) step = Math.max(1, Math.ceil(step));
+  step = Number(step.toPrecision(6));
+  const yMax = Number((Math.ceil(rawMax / step - 1e-9) * step).toPrecision(6));
+  return { yMax: yMax <= min ? min + step : yMax, yStep: step };
 }
 
 /** A value at a time, in words: its value in the unit, "no value", or why V is not one of its times. */
@@ -252,15 +351,33 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
   const o = given as TimeseriesOptions;
   const frame = useContext(FrameContext);
   const read = useMemo(() => readLines(snapshot, o), [snapshot, o]);
-  // The five highest over the range are drawn; the rest are listed, highest first.
-  const ranked = useMemo(() => [...read.lines].sort((a, b) => b.rank - a.rank), [read]);
+  // Rank by the mean of the observed values in the range.
+  const ranked = useMemo(() => read.lines.filter((s) => Number.isFinite(s.rank)).sort((a, b) => b.rank - a.rank || ORDER.compare(a.name, b.name)), [read]);
   const queryOrder = useMemo(() => new Map((snapshot.panel.queries ?? []).map((q, i) => [q.id, i])), [snapshot]);
   // In the legend: by query, then by name, as their labels sort.
   const chosen = useMemo(() => {
     const query = (s: Shown) => queryOrder.get(s.key.split("\u0000")[0]) ?? 0;
-    return ranked.slice(0, LINES.drawn).sort((a, b) => query(a) - query(b) || ORDER.compare(a.name, b.name));
-  }, [ranked, queryOrder]);
-  const rest = useMemo(() => ranked.slice(LINES.drawn), [ranked]);
+    const top = ranked.slice(0, LINES.drawn).sort((a, b) => query(a) - query(b) || ORDER.compare(a.name, b.name));
+    const rest = ranked.slice(LINES.drawn);
+    if (!rest.length) return top;
+    // Counts and rates add. For other measures show the highest remaining value, explicitly:
+    // adding percentiles would give a duration no request experienced.
+    const additive = o.stacked || (snapshot.panel.queries ?? []).every((q) =>
+      ["rate", "increase", "count_rate"].includes(String(q.fn)) || (q.kind === "log-stats" && String(q.agg) === "count") || q.kind === "workload-metrics");
+    const times = [...new Set(rest.flatMap((s) => s.line.times))].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    const values = times.map((t, i) => {
+      let result = additive ? 0 : -Infinity;
+      for (const s of rest) {
+        const value = s.line.times[i] === t ? s.line.values[i] : valueAt(s.line, t);
+        if (typeof value !== "number") return null;
+        result = additive ? result + value : Math.max(result, value);
+      }
+      return Number.isFinite(result) ? result : null;
+    });
+    const line = { ...rest[0].line, times, values, whole: null };
+    top.push({ key: "others", name: additive ? "Others" : "Others (highest)", state: null, line, rank: 0 });
+    return top;
+  }, [ranked, queryOrder, o.stacked, snapshot.panel.queries]);
   // The table holds every line, by query, then by name.
   const inTable = useMemo(() => {
     const query = (s: Shown) => queryOrder.get(s.key.split("\u0000")[0]) ?? 0;
@@ -275,7 +392,7 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
     for (const s of chosen) if (before.has(s.key)) next.set(s.key, before.get(s.key)!);
     const used = new Set(next.values());
     for (const s of chosen) {
-      if (next.has(s.key)) continue;
+      if (next.has(s.key) || s.key === "others") continue;
       let slot = 0;
       while (used.has(slot)) slot += 1;
       next.set(s.key, slot);
@@ -290,6 +407,7 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
     const seen = new Map<string, number>();
     return chosen.map((s) => {
       const slot = slotOf.get(s.key) ?? 0;
+      if (s.key === "others") return { ...s, colour: STATE.unknown, dash: [3, 3] };
       if (!marked) return { ...s, colour: SERIES[slot], dash: DASHES[slot] };
       const colour = s.state === null ? STATE.unknown : STATE[s.state];
       const n = seen.get(colour) ?? 0;
@@ -297,6 +415,27 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
       return { ...s, colour, dash: DASHES[n % DASHES.length] };
     });
   }, [chosen, slotOf]);
+
+  // Interactive legend filter: click to solo a series, Shift/Ctrl/Meta-click to toggle one.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleSeries = (key: string, multi: boolean) => {
+    setHidden((prev) => {
+      const keys = drawn.map((s) => s.key);
+      if (multi) {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else if (next.size + 1 < keys.length) next.add(key);
+        return next;
+      }
+      const others = keys.filter((k) => k !== key);
+      const alreadySolo = !prev.has(key) && others.length > 0 && others.every((k) => prev.has(k));
+      return alreadySolo ? new Set() : new Set(others);
+    });
+  };
+  const visible = useMemo(() => {
+    const kept = drawn.filter((s) => !hidden.has(s.key));
+    return kept.length > 0 ? kept : drawn;
+  }, [drawn, hidden]);
 
   const { from, to, v } = snapshot;
   // The steps the chart is read at: those of its lines, in order.
@@ -311,22 +450,25 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
   const stack = useMemo(() => {
     if (!o.stacked) return null;
     const all = new Set<bigint>();
-    for (const s of drawn) for (const t of s.line.times) all.add(t);
+    for (const s of visible) for (const t of s.line.times) all.add(t);
     const grid = [...all].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const at = new Map(drawn.map((s) => [s.key, grid.map((t) => ((x) => (typeof x === "number" ? x : null))(valueAt(s.line, t)))]));
+    const at = new Map(visible.map((s) => [s.key, grid.map((t) => ((x) => (typeof x === "number" ? x : null))(valueAt(s.line, t)))]));
     return { grid, at };
-  }, [o.stacked, drawn]);
+  }, [o.stacked, visible]);
 
-  // The axis: the panel's min and max where given; otherwise from 0 to a clean top over the lines.
-  const { yMin, yMax } = useMemo(() => {
+  const [plotBox, box] = useBox();
+  const targetTicks = box && box.height - PAD.top - PAD.bottom < 90 ? 2 : 4;
+
+  // The axis: the panel's min and max where given; otherwise from 0 to a clean multiple of a nice step.
+  const { yMin, yMax, yStep } = useMemo(() => {
     let top = -Infinity;
     let bottom = Infinity;
     if (stack) {
       // The stack's top at each time: the drawn lines added, a line with no value adding nothing.
-      stack.grid.forEach((_, i) => (top = Math.max(top, drawn.reduce((sum, s) => sum + (stack.at.get(s.key)?.[i] ?? 0), 0))));
+      stack.grid.forEach((_, i) => (top = Math.max(top, visible.reduce((sum, s) => sum + (stack.at.get(s.key)?.[i] ?? 0), 0))));
       bottom = 0;
     } else {
-      for (const s of drawn)
+      for (const s of visible)
         for (const x of s.line.values)
           if (x !== null) {
             top = Math.max(top, x);
@@ -334,16 +476,25 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
           }
     }
     const min = o.min ?? Math.min(0, Number.isFinite(bottom) ? bottom : 0);
-    let max = o.max ?? nice(Number.isFinite(top) ? Math.max(top, min) * 1.08 : 1);
-    if (max <= min) max = min + 1;
-    return { yMin: min, yMax: max };
-  }, [drawn, stack, o]);
+    if (o.max !== undefined) {
+      const max = o.max <= min ? min + 1 : o.max;
+      return { yMin: min, yMax: max, yStep: (max - min) / targetTicks };
+    }
+    const rawTop = Number.isFinite(top) ? Math.max(top, min) * (isCountUnit(o.unit) ? 1.0 : 1.08) : 1;
+    const scaled = niceScale(min, rawTop, targetTicks, o.unit);
+    return { yMin: min, yMax: scaled.yMax, yStep: scaled.yStep };
+  }, [visible, stack, o, targetTicks]);
 
-  const [plotBox, box] = useBox();
   // Room at the left for the widest of the y axis's labels ("0.50 cores", "186 MiB"), never cut.
-  const left = useMemo(() => Math.max(PAD.left, Math.ceil(Math.max(...[0, 1, 2, 3, 4].map((i) => labelWidth(tick(yMin + ((yMax - yMin) * i) / 4, o.unit))))) + 8), [yMin, yMax, o.unit]);
+  const left = useMemo(() => {
+    const labels: string[] = [];
+    for (let val = yMin; val <= yMax + yStep * 0.01 && labels.length < 10; val += yStep) labels.push(tick(val, o.unit));
+    return Math.max(PAD.left, Math.ceil(Math.max(0, ...labels.map(labelWidth))) + 10);
+  }, [yMin, yMax, yStep, o.unit]);
   const geometry = box && { left, top: PAD.top, right: Math.max(left + 1, box.width - PAD.right), bottom: Math.max(PAD.top + 1, box.height - PAD.bottom) };
   const xOf = (t: bigint) => (geometry ? geometry.left + (Number(t - from) / Number(to - from || 1n)) * (geometry.right - geometry.left) : 0);
+
+  const asBars = !stack && isCountUnit(o.unit);
 
   const option = useMemo<EChartsOption | null>(() => {
     if (!box || !geometry) return null;
@@ -353,7 +504,7 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
     const data = (s: Drawn) => s.line.times.map((t, i) => [seconds(t), s.line.values[i] ?? "-"]);
     const series: unknown[] = [];
     if (stack) {
-      for (const s of drawn)
+      for (const s of visible)
         series.push({
           type: "line",
           stack: "total",
@@ -363,22 +514,34 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
           connectNulls: false,
           z: 3,
           lineStyle: { width: 2, color: s.colour, type: s.dash ? [...s.dash] : "solid", cap: "butt", join: "round" },
-          areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(s.colour, 0.38) }, { offset: 1, color: alpha(s.colour, 0.12) }] } },
+          areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(s.colour, 0.36) }, { offset: 1, color: alpha(s.colour, 0.08) }] } },
+        });
+    } else if (asBars) {
+      for (const s of visible)
+        series.push({
+          type: "bar",
+          data: s.line.times.map((t, i) => [seconds(t), s.line.values[i] && s.line.values[i]! > 0 ? s.line.values[i] : "-"]),
+          silent: true,
+          barMaxWidth: 10,
+          barMinWidth: 3,
+          z: 3,
+          itemStyle: { color: s.colour, borderRadius: [2, 2, 0, 0] },
         });
     } else {
       // Each line's wash under every line: the areas first, then the lines over them.
-      for (const s of drawn)
+      for (const s of visible)
         series.push({
           type: "line",
           data: data(s),
           silent: true,
           showSymbol: false,
           connectNulls: false,
+          smooth: 0.14,
           z: 1,
           lineStyle: { width: 0, opacity: 0 },
-          areaStyle: { origin: "start", color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(s.colour, drawn.length > 2 ? 0.1 : 0.2) }, { offset: 0.85, color: alpha(s.colour, 0) }, { offset: 1, color: alpha(s.colour, 0) }] } },
+          areaStyle: { origin: "start", color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(s.colour, visible.length > 2 ? 0.1 : 0.26) }, { offset: 0.85, color: alpha(s.colour, 0.02) }, { offset: 1, color: alpha(s.colour, 0) }] } },
         });
-      for (const s of drawn) series.push({ type: "line", data: data(s), silent: true, showSymbol: false, connectNulls: false, z: 3, lineStyle: { width: 2, color: s.colour, type: s.dash ? [...s.dash] : "solid", cap: "butt", join: "round" } });
+      for (const s of visible) series.push({ type: "line", data: data(s), silent: true, showSymbol: false, connectNulls: false, smooth: 0.14, z: 3, lineStyle: { width: 2, color: s.colour, type: s.dash ? [...s.dash] : "solid", cap: "round", join: "round" } });
     }
     const graphic: unknown[] = [];
     // Where an answer's rows begin, after the range does: a wash over what is not held.
@@ -402,23 +565,23 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
         max: seconds(to),
         axisLine: { lineStyle: { color: SURFACE.rule } },
         axisTick: { customValues: ticks.map(seconds), lineStyle: { color: SURFACE.rule } },
-        axisLabel: { customValues: ticks.map(seconds), color: SURFACE.ink3, fontSize: 11, formatter: (s: number) => tickLabel(from + BigInt(Math.round(s * 1e9)), ticks) },
+        axisLabel: { customValues: ticks.map(seconds), color: SURFACE.ink2, fontSize: 11, formatter: (s: number) => tickLabel(from + BigInt(Math.round(s * 1e9)), ticks) },
         splitLine: { show: false },
       },
       yAxis: {
         type: "value",
         min: yMin,
         max: yMax,
-        interval: (yMax - yMin) / (geometry.bottom - geometry.top < 90 ? 2 : 4),
+        interval: yStep,
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: SURFACE.ink3, fontSize: 11, formatter: (x: number) => tick(x, o.unit) },
-        splitLine: { lineStyle: { color: SURFACE.grid, width: 1 } },
+        axisLabel: { color: SURFACE.ink2, fontSize: 11, formatter: (x: number) => tick(x, o.unit) },
+        splitLine: { lineStyle: { color: SURFACE.grid, width: 1, type: [3, 3] } },
       },
       series,
       graphic,
     };
-  }, [box?.width, box?.height, drawn, from, to, v, yMin, yMax, o, snapshot, stack]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [box?.width, box?.height, visible, from, to, v, yMin, yMax, yStep, o, snapshot, stack, asBars]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const steps = useMemo(() => ({ from, times }), [from, times]);
   const chartRef = useChart(option ?? {}, {
@@ -437,19 +600,14 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
     },
   });
 
-  // The reading: the keys' step while the chart has focus, else the board's crosshair.
-  const crosshair = useCrosshair();
+  // Keyboard step cursor and pointer hover state (isolated so hovers only pop the tooltip on the active chart).
   const [cursor, setCursor] = useState<number | null>(null);
+  const [hovered, setHovered] = useState(false);
   const stepIndex = (t: bigint) => {
     let i = -1;
     for (let j = 0; j < times.length && times[j] <= t; j++) i = j;
     return i;
   };
-  const readAt = cursor !== null ? (times[cursor] ?? null) : crosshair !== null && crosshair >= from && crosshair <= to ? (times[stepIndex(crosshair)] ?? null) : null;
-  const readout =
-    readAt === null
-      ? ""
-      : `${clock(readAt)}: ${[...drawn.map((s) => `${s.name} ${said(valueAt(s.line, readAt), o.unit)}`), ...(o.stacked ? [totalAt(read.lines, readAt, o.unit, read.short, read.zeros)] : [])].join(", ")}`;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (times.length === 0) return;
     const start = cursor ?? Math.max(0, stepIndex(v));
@@ -469,54 +627,74 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
   useEffect(() => drew({ values, said: JSON.parse(saying) as string[] }), [values, saying, drew]);
 
   const one = drawn.length === 1;
-  const listed = rest.slice(0, LINES.listed);
-  // Two lines or fewer: the legend over the chart. More: beside it, with the rest under it.
-  const side = drawn.length > 2 || rest.length > 0;
+  // Two lines or fewer: the legend over the chart. More: beside it on wide panels, under it on narrow/medium panels.
+  const side = drawn.length > 2;
+  // At the right edge, a sparse series can have observations earlier in the range.
+  // Show the time with that value. A held cursor still reads just its own step.
+  const legendValue = (line: Line) => {
+    const value = valueAt(line, v);
+    if (value === null && v === snapshot.to) {
+      for (let i = line.values.length - 1; i >= 0; i--) {
+        if (line.values[i] !== null) return `${said(line.values[i], o.unit)} at ${clock(line.times[i])}`;
+      }
+    }
+    return said(value, o.unit);
+  };
   const legend = (
-    <ul className="legend" aria-label="Lines, each with its value at V">
-      {drawn.map((s) => (
-        <li key={s.key} data-line={s.key} tabIndex={0}>
-          {!one && <Swatch colour={s.colour} dash={s.dash} />}
-          {s.state !== null && <StateIcon state={s.state as State} />}
-          <span className="name">{s.name}</span>
-          {/* The line's state, which its colour and icon show, in words a screen reader reads. */}
-          {s.state !== null && <span className="sr-only">{`, ${WORD[s.state]}`}</span>} <span className="value">{said(valueAt(s.line, v), o.unit)}</span>
-        </li>
-      ))}
-      {rest.length > 0 && <li className="more">{`${rest.length.toLocaleString("en-US")} more, listed beside the chart`}</li>}
+    <ul className="legend" aria-label="Lines and their measured values">
+      {drawn.map((s) => {
+        const isHidden = hidden.has(s.key);
+        return (
+          <li
+            key={s.key}
+            data-line={s.key}
+            className={isHidden ? "legend-hidden" : undefined}
+            tabIndex={0}
+            title={`${s.name} — click to solo, Shift+click to toggle`}
+            onClick={(e) => drawn.length > 1 && toggleSeries(s.key, e.shiftKey || e.metaKey || e.ctrlKey)}
+            onKeyDown={(e) => {
+              if (drawn.length > 1 && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                toggleSeries(s.key, e.shiftKey || e.metaKey || e.ctrlKey);
+              }
+            }}
+          >
+            {!one && <Swatch colour={s.colour} dash={s.dash} />}
+            {s.state !== null && <StateIcon state={s.state as State} />}
+            <span className="name" title={s.name}>{s.name.includes("/") && s.name.length > 30 ? s.name.slice(0, 13) + "…" + s.name.slice(-14) : s.name}</span>
+            {/* The line's state, which its colour and icon show, in words a screen reader reads. */}
+            {s.state !== null && <span className="sr-only">{`, ${WORD[s.state]}`}</span>} <span className="value">{legendValue(s.line)}</span>
+          </li>
+        );
+      })}
       {o.stacked && read.lines.length > 0 && <li className="total">{totalAt(read.lines, v, o.unit, read.short, read.zeros)}</li>}
     </ul>
   );
   return (
     <figure className={`chart${side ? " side" : ""}`} data-plot={geometry ? `${geometry.left},${geometry.top},${geometry.right},${geometry.bottom}` : undefined} data-y-max={String(yMax)} data-y-min={String(yMin)}>
       {!side && legend}
-      {read.lines.length === 0 && <p className="chart-none">{read.notes.length > 0 ? "No line to draw." : "The answer has no line in this range."}</p>}
+      {ranked.length === 0 && <p className="chart-none">{read.notes.length > 0 ? "No line to draw." : "The answer has no line in this range."}</p>}
       <div className="chart-body" hidden={table}>
-        <div className="chart-plot" ref={plotBox} tabIndex={0} role="group" aria-roledescription="chart" aria-label={`${snapshot.panel.title || snapshot.panel.id}: the arrow keys read it step by step`} onKeyDown={onKey} onBlur={() => setCursor(null)}>
+        <div
+          className="chart-plot"
+          ref={plotBox}
+          tabIndex={0}
+          role="group"
+          aria-roledescription="chart"
+          aria-label={`${snapshot.panel.title || snapshot.panel.id}: the arrow keys read it step by step`}
+          onKeyDown={onKey}
+          onBlur={() => setCursor(null)}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+        >
           <div className="chart-canvas" ref={chartRef} aria-hidden="true" />
-          {readAt !== null && geometry && <div className="crosshair" style={{ left: Math.round(xOf(readAt)), top: geometry.top, height: geometry.bottom - geometry.top }} />}
+          <ChartHoverOverlay times={times} from={from} to={to} geometry={geometry} boxWidth={box?.width ?? 0} showTooltip={hovered || cursor !== null} cursor={cursor} drawn={visible} allLines={read.lines} unit={o.unit} stacked={o.stacked} short={read.short} zeros={read.zeros} />
         </div>
-        {side && (
-          <div className="chart-side">
-            {legend}
-            {rest.length > 0 && (
-              <ol className="rest" aria-label="The other lines, each with its value at V">
-                {listed.map((s) => (
-                  <li key={s.key} data-line={s.key} tabIndex={0}>
-                    <span className="name">{s.name}</span> <span className="value">{said(valueAt(s.line, v), o.unit)}</span>
-                  </li>
-                ))}
-                {rest.length > listed.length && <li className="beyond">{`and ${(rest.length - listed.length).toLocaleString("en-US")} more, in the table`}</li>}
-              </ol>
-            )}
-          </div>
-        )}
+        {side && <div className="chart-side">{legend}</div>}
       </div>
       {table && <Table lines={inTable} times={times} unit={o.unit} />}
       <div className="chart-foot">
-        <p className="readout" aria-live="polite">
-          {readout}
-        </p>
+        <ChartReadout times={times} from={from} to={to} cursor={cursor} drawn={visible} allLines={read.lines} unit={o.unit} stacked={o.stacked} short={read.short} zeros={read.zeros} />
         <button type="button" className="chart-table" aria-pressed={table} onClick={() => setTable((t) => !t)}>
           Table
         </button>
@@ -529,6 +707,128 @@ function Timeseries({ snapshot, options: given, drew }: RenderProps) {
         </ul>
       )}
     </figure>
+  );
+}
+
+function resolveStep(times: readonly bigint[], t: bigint): bigint | null {
+  let lo = 0;
+  let hi = times.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= t) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found >= 0 ? times[found] : null;
+}
+
+/** Isolated crosshair + floating Grafana-style tooltip: updates on hover without re-rendering ECharts. */
+function ChartHoverOverlay({
+  times,
+  from,
+  to,
+  geometry,
+  boxWidth,
+  showTooltip,
+  cursor,
+  drawn,
+  allLines,
+  unit,
+  stacked,
+  short,
+  zeros,
+}: {
+  times: readonly bigint[];
+  from: bigint;
+  to: bigint;
+  geometry: { left: number; top: number; right: number; bottom: number } | null;
+  boxWidth: number;
+  showTooltip: boolean;
+  cursor: number | null;
+  drawn: readonly Drawn[];
+  allLines: Shown[];
+  unit: string | undefined;
+  stacked: boolean;
+  short: string[];
+  zeros: Zero[];
+}) {
+  const [hoverAt, setHoverAt] = useState<bigint | null>(() => getCrosshair());
+  useEffect(() => subscribeCrosshair(setHoverAt), []);
+  if (!geometry) return null;
+  const readAt = cursor !== null ? (times[cursor] ?? null) : hoverAt !== null && hoverAt >= from && hoverAt <= to ? resolveStep(times, hoverAt) : null;
+  if (readAt === null) return null;
+  const x = Math.round(geometry.left + (Number(readAt - from) / Number(to - from || 1n)) * (geometry.right - geometry.left));
+  const flipLeft = x > (geometry.left + geometry.right) / 2;
+  const rows = showTooltip
+    ? drawn
+        .map((s) => {
+          const val = valueAt(s.line, readAt);
+          return { key: s.key, name: s.name, colour: s.colour, num: typeof val === "number" ? val : -Infinity, text: said(val, unit) };
+        })
+        .sort((a, b) => b.num - a.num)
+    : [];
+  const tipPos = flipLeft
+    ? { right: Math.max(8, Math.round((boxWidth || geometry.right + 10) - x + 12)), top: Math.max(4, geometry.top + 4) }
+    : { left: Math.max(8, x + 12), top: Math.max(4, geometry.top + 4) };
+  return (
+    <>
+      <div className="crosshair" style={{ left: x, top: geometry.top, height: geometry.bottom - geometry.top }} />
+      {showTooltip && (
+        <div className="chart-tooltip" style={tipPos} aria-hidden="true">
+          <div className="chart-tooltip-time">{clock(readAt)}</div>
+          <ul>
+            {rows.map((r) => (
+              <li key={r.key}>
+                <span className="chart-tooltip-dot" style={{ backgroundColor: r.colour }} />
+                <span className="chart-tooltip-name">{r.name}</span>
+                <span className="chart-tooltip-val">{r.text}</span>
+              </li>
+            ))}
+            {stacked && allLines.length > 0 && <li className="chart-tooltip-total">{totalAt(allLines, readAt, unit, short, zeros)}</li>}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Accessible footer readout isolated from parent chart re-renders. */
+function ChartReadout({
+  times,
+  from,
+  to,
+  cursor,
+  drawn,
+  allLines,
+  unit,
+  stacked,
+  short,
+  zeros,
+}: {
+  times: readonly bigint[];
+  from: bigint;
+  to: bigint;
+  cursor: number | null;
+  drawn: readonly Drawn[];
+  allLines: Shown[];
+  unit: string | undefined;
+  stacked: boolean;
+  short: string[];
+  zeros: Zero[];
+}) {
+  const [hoverAt, setHoverAt] = useState<bigint | null>(() => getCrosshair());
+  useEffect(() => subscribeCrosshair(setHoverAt), []);
+  const readAt = cursor !== null ? (times[cursor] ?? null) : hoverAt !== null && hoverAt >= from && hoverAt <= to ? resolveStep(times, hoverAt) : null;
+  const readout =
+    readAt === null
+      ? ""
+      : `${clock(readAt)}: ${[...drawn.map((s) => `${s.name} ${said(valueAt(s.line, readAt), unit)}`), ...(stacked ? [totalAt(allLines, readAt, unit, short, zeros)] : [])].join(", ")}`;
+  return (
+    <p className="readout" aria-live="polite">
+      {readout}
+    </p>
   );
 }
 
@@ -601,6 +901,7 @@ function TimeseriesForm({ panel, onPanel }: OptionsProps) {
   const raw = (isObject(panel.options) ? panel.options : {}) as Record<string, unknown>;
   const queries = (panel.queries ?? []).map((q) => q.id);
   const series = Array.isArray(raw.series) ? raw.series.map((s) => (isObject(s) ? s : {})) : [];
+  const expressions = Array.isArray(raw.expressions) ? raw.expressions.map((e) => (isObject(e) ? e : {})) : [];
   return (
     <>
       <TextField label="Unit" at="/options/unit" value={raw.unit} onSet={onPanel} help="The unit values are shown in." />
@@ -622,6 +923,24 @@ function TimeseriesForm({ panel, onPanel }: OptionsProps) {
       {series.length < 16 && (
         <button type="button" className="quiet-button" onClick={() => onPanel(`/options/series/${series.length}`, { query: queries.find((q) => !series.some((s) => s.query === q)) ?? queries[0] ?? "" })}>
           Name a query's lines
+        </button>
+      )}
+      {expressions.map((ex, i) => (
+        <fieldset key={`expr-${i}`} className="field-group">
+          <legend>Expression {i + 1}</legend>
+          <SelectField label="Operation" at={`/options/expressions/${i}/op`} value={ex.op} choices={[["ratio", "Ratio (left / right)"], ["percent", "Percent (100 × left / right)"], ["sum", "Sum (left + right)"], ["diff", "Difference (left − right)"]]} onSet={onPanel} help="Computed step-by-step from two queries." />
+          <SelectField label="Left query" at={`/options/expressions/${i}/left`} value={ex.left} choices={queries.map((q) => [q, `Query ${q}`] as const)} onSet={onPanel} />
+          <SelectField label="Right query" at={`/options/expressions/${i}/right`} value={ex.right} choices={queries.map((q) => [q, `Query ${q}`] as const)} onSet={onPanel} />
+          <TextField label="Label" at={`/options/expressions/${i}/label`} value={ex.label} onSet={onPanel} help="Display name (e.g. Error rate %)." />
+          <SelectField label="State" at={`/options/expressions/${i}/state`} value={ex.state} blank="None: the series palette" choices={[["fine", "Fine"], ["slow", "Slow"], ["failing", "Failing"]]} onSet={onPanel} />
+          <button type="button" className="quiet-button" onClick={() => onPanel(expressions.length === 1 ? "/options/expressions" : `/options/expressions/${i}`, undefined)}>
+            Remove expression {i + 1}
+          </button>
+        </fieldset>
+      ))}
+      {queries.length >= 2 && expressions.length < 8 && (
+        <button type="button" className="quiet-button" onClick={() => onPanel(`/options/expressions/${expressions.length}`, { op: "percent", left: queries[0], right: queries[1], label: "Rate %" })}>
+          Add derived expression
         </button>
       )}
     </>

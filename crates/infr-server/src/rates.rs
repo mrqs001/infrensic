@@ -75,10 +75,24 @@ pub fn series(metric: &str, rows: &[&SampleRow], from: u64, to: u64, interval_ns
 /// crosses a bucket's edge has in each bucket. Nothing read after the end is a reading in the
 /// window.
 pub fn series_on(metric: &str, rows: &[&SampleRow], from: u64, width: u64, n: usize, interval_ns: u64, end: u64) -> Series {
+    series_on_stepped(metric, rows, from, width, n, interval_ns, end, None)
+}
+
+/// Like [`series_on`], with an optional SQL downsampling step (`sample_step_ns`).
+/// When rows were grouped into `sample_step_ns` buckets with `(first, last)` endpoints,
+/// an intra-bucket counter pair can legitimately span up to `sample_step_ns`, and each
+/// gauge reading represents up to `sample_step_ns` of coverage rather than a single raw tick.
+#[allow(clippy::too_many_arguments)]
+pub fn series_on_stepped(metric: &str, rows: &[&SampleRow], from: u64, width: u64, n: usize, interval_ns: u64, end: u64, sample_step_ns: Option<u64>) -> Series {
     let mut points: Vec<Point> = (0..n).map(|i| Point { t: from + i as u64 * width, value: None, covered: 0.0, changed: false }).collect();
     // The last bucket holds its own end, as the page reads V there: a reading at the window's
     // end, where a following page's V is its hosts' newest reading, is that bucket's.
     let bucket_of = |t: u64| -> Option<usize> { (t >= from && t <= from + width * n as u64 && t <= end).then(|| (((t - from) / width) as usize).min(n.saturating_sub(1))) };
+    let max_gap = match sample_step_ns {
+        Some(step) => step.saturating_add(3 * interval_ns),
+        None => 3 * interval_ns,
+    };
+    let eff_interval = sample_step_ns.map_or(interval_ns, |s| interval_ns.max(s));
     let mut waiting = false;
     match kind(metric) {
         k @ (Kind::Counter | Kind::Count) => {
@@ -93,7 +107,7 @@ pub fn series_on(metric: &str, rows: &[&SampleRow], from: u64, width: u64, n: us
                 }
                 let dt = b.boot_ns - a.boot_ns;
                 let dv = b.value - a.value;
-                if dt > 3 * interval_ns || dv < 0.0 {
+                if dt > max_gap || dv < 0.0 {
                     continue;
                 }
                 pairs += 1;
@@ -142,7 +156,7 @@ pub fn series_on(metric: &str, rows: &[&SampleRow], from: u64, width: u64, n: us
             for (i, p) in points.iter_mut().enumerate() {
                 if count[i] > 0 {
                     p.value = Some(sum[i] / f64::from(count[i]));
-                    p.covered = (f64::from(count[i]) * interval_ns as f64 / width as f64).min(1.0);
+                    p.covered = (f64::from(count[i]) * eff_interval as f64 / width as f64).min(1.0);
                 }
             }
         }

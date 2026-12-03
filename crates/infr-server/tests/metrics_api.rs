@@ -186,8 +186,8 @@ async fn a_host_that_reads_no_metrics_says_so_and_draws_no_zero() {
 #[tokio::test]
 async fn a_window_over_its_bounds_or_without_the_token_is_refused() {
     let (store, h) = loaded(CapState::Ok).await;
-    let (status, _) = get(&store, &uri(&h, "web.service", 0.0, 25.0 * 3600.0, None), Some(TOKEN)).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "a window over 24 hours");
+    let (status, _) = get(&store, &uri(&h, "web.service", 0.0, 31.0 * 24.0 * 3600.0, None), Some(TOKEN)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a window over 30 days");
     let (status, _) = get(&store, &uri(&h, "web.service", 300.0, 30.0, None), Some(TOKEN)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "a window that ends before it begins");
     let (status, _) = get(&store, &uri(&h, "web.service", 30.0, 300.0, None), None).await;
@@ -557,8 +557,8 @@ async fn the_overview_is_the_metrics_route_per_workload<S: Store + Registry>(sto
         assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
         assert!(why["error"].as_str().unwrap().contains("240"), "{why}");
     }
-    // A window over 24 hours, one that ends before it begins, and a step under a second.
-    for uri in [format!("/v1/metrics/overview?from={from}&to={}&step_s=3600", from + 25 * 3600 * S), format!("/v1/metrics/overview?from={to}&to={from}&step_s=15"), format!("/v1/metrics/overview?from={from}&to={to}&step_s=0.5")] {
+    // A window over 30 days, one that ends before it begins, and a step under a second.
+    for uri in [format!("/v1/metrics/overview?from={from}&to={}&step_s=86400", from + 31 * 24 * 3600 * S), format!("/v1/metrics/overview?from={to}&to={from}&step_s=15"), format!("/v1/metrics/overview?from={from}&to={to}&step_s=0.5")] {
         assert_eq!(ask(&store, tenant, &uri).await.0, StatusCode::BAD_REQUEST, "{uri}");
     }
 }
@@ -748,4 +748,20 @@ async fn reads_of_samples_past_the_bound_wait_their_turn() {
         assert_eq!(status, StatusCode::OK, "{answer}");
     }
     assert_eq!(held.most(), bound, "the rest, each in its turn");
+}
+
+#[tokio::test]
+async fn devices_no_and_hosts_no_omit_unused_payloads() {
+    let store = Arc::new(MemoryStore::default());
+    let (one, _) = scene_stored(&*store, TENANT).await;
+    let (from, to) = (one.wall(30.0), one.wall(300.0));
+    let (status, host_slim) = ask(&store, TENANT, &format!("/v1/metrics/host?producers={}&from={from}&to={to}&devices=no", one.producer)).await;
+    assert_eq!(status, StatusCode::OK, "{host_slim}");
+    assert!(host_slim["devices"].as_array().unwrap().is_empty(), "devices=no omits devices: {host_slim}");
+    assert!(host_slim["series"]["cpu_busy_cores"].is_array(), "host CPU series still present");
+
+    let (status, wk_slim) = ask(&store, TENANT, &format!("/v1/metrics?authority=host:{}&kind=Unit&namespace=-&name=web.service&from={from}&to={to}&hosts=no&devices=no", one.producer)).await;
+    assert_eq!(status, StatusCode::OK, "{wk_slim}");
+    assert!(wk_slim["hosts"].as_array().unwrap().is_empty(), "hosts=no omits hosts: {wk_slim}");
+    assert!(!wk_slim["charts"].as_array().unwrap().is_empty(), "workload charts still present");
 }

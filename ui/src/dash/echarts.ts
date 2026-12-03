@@ -9,7 +9,7 @@
 // takes its steps, and gives back a click as the time of the step under it and a drag as the
 // times of the steps at its two ends, each to the nanosecond.
 
-import { GaugeChart, HeatmapChart, LineChart, ScatterChart } from "echarts/charts";
+import { BarChart, GaugeChart, HeatmapChart, LineChart, ScatterChart } from "echarts/charts";
 import { GeoComponent, GraphicComponent, GridComponent, VisualMapContinuousComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
@@ -17,7 +17,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 import { SURFACE } from "./palette";
 
 // A heatmap colours its cells by a continuous visual map, which it cannot be drawn without.
-echarts.use([LineChart, GaugeChart, ScatterChart, HeatmapChart, GridComponent, GraphicComponent, GeoComponent, VisualMapContinuousComponent, CanvasRenderer]);
+echarts.use([BarChart, LineChart, GaugeChart, ScatterChart, HeatmapChart, GridComponent, GraphicComponent, GeoComponent, VisualMapContinuousComponent, CanvasRenderer]);
 
 /** A map's outlines, by the name a geo option gives them. */
 export const registerMap = echarts.registerMap;
@@ -173,13 +173,41 @@ export function useChart(option: EChartsOption, opts: ChartActs = {}): RefCallba
 // ---- One crosshair for the board's charts: the time under the pointer, on any of them. ----
 
 let crosshairAt: bigint | null = null;
+let pendingCrosshair: bigint | null | undefined = undefined;
+let rafId: number | null = null;
 const listeners = new Set<() => void>();
+const fastListeners = new Set<(t: bigint | null) => void>();
 
-/** The board's crosshair, at a time or none. */
-export function setCrosshair(t: bigint | null) {
-  if (t === crosshairAt) return;
-  crosshairAt = t;
+function flushCrosshair() {
+  rafId = null;
+  if (pendingCrosshair === undefined) return;
+  const next = pendingCrosshair;
+  pendingCrosshair = undefined;
+  if (next === crosshairAt) return;
+  crosshairAt = next;
+  for (const l of fastListeners) l(crosshairAt);
   for (const l of listeners) l();
+}
+
+/** The board's crosshair, at a time or none. Coalesced to one update per animation frame. */
+export function setCrosshair(t: bigint | null) {
+  if (t === crosshairAt && pendingCrosshair === undefined) return;
+  pendingCrosshair = t;
+  if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+    flushCrosshair();
+    return;
+  }
+  if (rafId === null) rafId = window.requestAnimationFrame(flushCrosshair);
+}
+
+/** Direct crosshair listener (runs without forcing React re-renders of parent charts). */
+export function subscribeCrosshair(cb: (t: bigint | null) => void): () => void {
+  fastListeners.add(cb);
+  return () => fastListeners.delete(cb);
+}
+
+export function getCrosshair(): bigint | null {
+  return crosshairAt;
 }
 
 /** The time the board's crosshair is at, as it moves. */

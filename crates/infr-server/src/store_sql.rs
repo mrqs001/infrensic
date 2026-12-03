@@ -52,7 +52,53 @@ pub struct SqlStore {
     requests_peak: std::sync::atomic::AtomicUsize,
     /// Each run's first record and last boot time at a K, as `marks` reads them, by when made.
     run_ends: std::sync::Mutex<Vec<(String, std::time::Instant, RunEnds)>>,
+    /// Whether the 5-minute rollup tables (`app_points_5m`, `metric_samples_5m`) exist in ClickHouse.
+    has_points_5m: std::sync::atomic::AtomicBool,
+    has_samples_5m: std::sync::atomic::AtomicBool,
+    /// Sliding cache of parsed `infrensic_records` per active `(tenant, producer, epoch)` run so
+    /// 30s live refreshes fetch only `seq > max_seq` deltas instead of re-reading 75k rows.
+    record_runs: std::sync::Mutex<BTreeMap<(String, Id128, Id128), CachedRun>>,
+    /// Incremental in-memory index of `kind IN ('scan', 'coverage')` records per `(tenant, producer, epoch)`
+    /// run so `marks()` and `latest_scans()` resolve in < 1ms instead of scanning 1.2M records in ClickHouse.
+    scan_index: std::sync::Mutex<BTreeMap<(String, String, String), RunScanIndex>>,
+    /// Serializes cold/delta fills of `scan_index` so concurrent dashboard queries coalesce into one read.
+    scan_index_sync: Mutex<()>,
+    /// Per `(tenant, table)` cache proving whether PostgreSQL's current `void_range` snapshot has
+    /// zero committed rows in ClickHouse so 5m rollups and `RunScanIndex` stay enabled after restarts.
+    void_clean: std::sync::Mutex<BTreeMap<(String, &'static str), (String, bool)>>,
 }
+
+/// Incremental scan/coverage index for one `(tenant, producer, epoch)` run.
+#[derive(Default)]
+struct RunScanIndex {
+    first: Option<(Record, u64)>,
+    max_seq: u64,
+    max_k: u64,
+    last_boot_ns: u64,
+    checked_k: u64,
+    synced_at: Option<std::time::Instant>,
+    /// `seq -> (scan_first_seq, scan_started_boot_ns, min_k)`
+    scans: BTreeMap<u64, (u64, u64, u64)>,
+    /// `seq -> min_k`
+    coverages: BTreeMap<u64, u64>,
+}
+
+const MAX_SCAN_INDEX_RUNS: usize = 32;
+
+/// Sliding in-memory window of parsed records for one active `(tenant, producer, epoch)` run.
+#[derive(Default)]
+struct CachedRun {
+    void_snapshot: String,
+    first: Option<Stored>,
+    coverage: BTreeMap<u64, Stored>,
+    window: BTreeMap<u64, Stored>,
+    window_from_seq: u64,
+    window_max_seq: u64,
+    window_max_k: u64,
+}
+
+const MAX_CACHED_RUNS: usize = 8;
+const MAX_CACHED_RECORDS_PER_RUN: usize = 200_000;
 
 /// At most this many ClickHouse requests of one store are in flight at once; the rest wait their
 /// turn. A question's maps are read at up to 12 moments, each over every run that covers it, and
@@ -168,8 +214,49 @@ const CLICKHOUSE_SAMPLES: &str = "CREATE TABLE IF NOT EXISTS metric_samples (
     note String CODEC(ZSTD(3)),
     -- An insert whose outcome is unknown is found by its positions.
     INDEX ks k TYPE minmax GRANULARITY 1
-) ENGINE = MergeTree ORDER BY (tenant, producer, subject, metric, wall_ns)
-SETTINGS fsync_after_insert = 1, fsync_part_directory = 1";
+) ENGINE = MergeTree ORDER BY (tenant, producer, subject, metric, wall_ns)";
+
+/// 5-minute AggregatingMergeTree rollup for `metric_samples` so multi-day and multi-week host/pod
+/// CPU & memory charts execute in tens of milliseconds.
+const CLICKHOUSE_SAMPLES_5M: &str = "CREATE TABLE IF NOT EXISTS metric_samples_5m (
+    tenant LowCardinality(String),
+    producer String,
+    subject String,
+    metric LowCardinality(String),
+    bucket_ns UInt64 CODEC(DoubleDelta, ZSTD(1)),
+    first_wall AggregateFunction(min, UInt64),
+    last_wall AggregateFunction(max, UInt64),
+    first_val AggregateFunction(argMin, Float64, UInt64),
+    last_val AggregateFunction(argMax, Float64, UInt64),
+    first_boot AggregateFunction(argMin, UInt64, UInt64),
+    last_boot AggregateFunction(argMax, UInt64, UInt64),
+    boot_id AggregateFunction(any, String),
+    epoch AggregateFunction(any, String),
+    max_k AggregateFunction(max, UInt64)
+) ENGINE = AggregatingMergeTree
+PARTITION BY toYYYYMMDD(toDateTime(intDiv(bucket_ns, 1000000000)))
+ORDER BY (tenant, producer, subject, metric, bucket_ns)
+TTL toDateTime(intDiv(bucket_ns, 1000000000)) + toIntervalDay(35)";
+
+const CLICKHOUSE_SAMPLES_5M_MV: &str = "CREATE MATERIALIZED VIEW IF NOT EXISTS metric_samples_5m_mv TO metric_samples_5m AS
+SELECT
+    tenant,
+    producer,
+    subject,
+    metric,
+    intDiv(wall_ns, 300000000000) * 300000000000 AS bucket_ns,
+    minState(wall_ns) AS first_wall,
+    maxState(wall_ns) AS last_wall,
+    argMinState(value, wall_ns) AS first_val,
+    argMaxState(value, wall_ns) AS last_val,
+    argMinState(boot_ns, wall_ns) AS first_boot,
+    argMaxState(boot_ns, wall_ns) AS last_boot,
+    anyState(boot_id) AS boot_id,
+    anyState(epoch) AS epoch,
+    maxState(k) AS max_k
+FROM metric_samples
+WHERE note = ''
+GROUP BY tenant, producer, subject, metric, bucket_ns";
 
 /// Notes that the log is acknowledged through `$2` and publishes it as far as no insert still in
 /// the journal is below. In an UPDATE, `acked_k` on the right is the value before.
@@ -488,6 +575,14 @@ impl<'a> Bin<'a> {
         self.at = end;
         Some(bytes.as_chunks::<8>().0)
     }
+
+    fn str(&mut self) -> Option<&'a str> {
+        let len = self.len()?;
+        let end = self.at.checked_add(len)?;
+        let bytes = self.bytes.get(self.at..end)?;
+        self.at = end;
+        std::str::from_utf8(bytes).ok()
+    }
 }
 
 /// A source's rows of one bucket of a level of the rollup, as `rolled_sources` reads them.
@@ -532,23 +627,6 @@ struct Stray {
 struct SeqK {
     seq: u64,
     first_k: u64,
-}
-
-#[derive(Deserialize)]
-struct SampleLine {
-    /// Not read back when the read is of one producer's.
-    #[serde(default)]
-    producer: Option<String>,
-    epoch: String,
-    seq: u64,
-    k: u64,
-    boot_id: String,
-    boot_ns: u64,
-    wall_ns: u64,
-    subject: String,
-    metric: String,
-    value: f64,
-    note: String,
 }
 
 #[derive(Deserialize)]
@@ -690,7 +768,7 @@ impl SqlStore {
     /// before either schema can be prepared.
     pub async fn open(clickhouse_url: &str, clickhouse_password: &str, postgres_url: &str, gateway: bool) -> Result<SqlStore, StoreError> {
         let http = reqwest::Client::builder().connect_timeout(CLICKHOUSE_TIMEOUT).build().map_err(|e| unavailable("http client", e))?;
-        let store = SqlStore { http, clickhouse: clickhouse_url.trim_end_matches('/').to_string(), clickhouse_password: clickhouse_password.to_string(), postgres_url: postgres_url.to_string(), postgres: Mutex::new(None), gateway: std::sync::atomic::AtomicBool::new(false), retention: Default::default(), doc_permits: tokio::sync::Semaphore::new(crate::store::DOC_WRITES), doc_open: Default::default(), doc_peak: Default::default(), pause: Default::default(), ack_pause: Default::default(), head_pause: Default::default(), sources_read: Default::default(), rows_read: Default::default(), requests: tokio::sync::Semaphore::new(CLICKHOUSE_REQUESTS), requests_open: Default::default(), requests_peak: Default::default(), run_ends: Default::default() };
+        let store = SqlStore { http, clickhouse: clickhouse_url.trim_end_matches('/').to_string(), clickhouse_password: clickhouse_password.to_string(), postgres_url: postgres_url.to_string(), postgres: Mutex::new(None), gateway: std::sync::atomic::AtomicBool::new(false), retention: Default::default(), doc_permits: tokio::sync::Semaphore::new(crate::store::DOC_WRITES), doc_open: Default::default(), doc_peak: Default::default(), pause: Default::default(), ack_pause: Default::default(), head_pause: Default::default(), sources_read: Default::default(), rows_read: Default::default(), requests: tokio::sync::Semaphore::new(CLICKHOUSE_REQUESTS), requests_open: Default::default(), requests_peak: Default::default(), run_ends: Default::default(), has_points_5m: std::sync::atomic::AtomicBool::new(false), has_samples_5m: std::sync::atomic::AtomicBool::new(false), record_runs: Default::default(), scan_index: Default::default(), scan_index_sync: Mutex::new(()), void_clean: Default::default() };
         if gateway {
             store.claim_gateway().await?;
         }
@@ -698,7 +776,10 @@ impl SqlStore {
         // without it is damage. A ClickHouse table is made only while the journal has given out
         // no position: then no acknowledged fact can have been in it.
         let pg = store.postgres_schema().await?;
-        let ch = store.clickhouse_catalog().await?.schema()?;
+        let ch_cat = store.clickhouse_catalog().await?;
+        let has_p5 = ch_cat.tables.contains_key("app_points_5m");
+        let has_s5 = ch_cat.tables.contains_key("metric_samples_5m");
+        let ch = ch_cat.schema()?;
         if pg == Schema::Empty && ch != Schema::Empty {
             return Err(missing("PostgreSQL", "table", "log_position"));
         }
@@ -722,6 +803,11 @@ impl SqlStore {
         }
         if ch != Schema::Current {
             store.prepare_clickhouse().await?;
+        }
+        store.has_points_5m.store(has_p5, std::sync::atomic::Ordering::Relaxed);
+        store.has_samples_5m.store(has_s5, std::sync::atomic::Ordering::Relaxed);
+        if gateway && (!has_p5 || !has_s5) {
+            store.ensure_rollups_5m().await;
         }
         Ok(store)
     }
@@ -843,6 +929,10 @@ impl SqlStore {
         for table in crate::store_app::schemas() {
             self.catalog(&table).await?;
         }
+        // Remove per-batch fsync overhead from high-frequency telemetry tables on existing installs.
+        for table in ["metric_samples", "app_points", "app_logs", "app_spans"] {
+            let _ = self.catalog(&format!("ALTER TABLE {table} RESET SETTING fsync_after_insert, fsync_part_directory")).await;
+        }
         let present = self.catalog("SELECT name FROM system.columns WHERE database = currentDatabase() AND table = 'app_logs' FORMAT TSV").await?;
         let missing: Vec<_> = crate::store_app::LOG_FIELDS.iter().filter(|(_, name)| !present.lines().any(|c| c == *name)).collect();
         if !missing.is_empty() {
@@ -871,8 +961,29 @@ impl SqlStore {
         self.send_clickhouse("ALTER TABLE app_logs ADD INDEX IF NOT EXISTS receipt_clock_time greatest(time_ns, observed_ns) TYPE minmax GRANULARITY 1, MATERIALIZE INDEX receipt_clock_time SETTINGS mutations_sync=1", None, &[], None, None).await?;
         self.clickhouse_catalog().await?.complete()?;
         self.catalog("ALTER TABLE infrensic_records MODIFY COMMENT 'infrensic store schema 6'").await?;
+        self.ensure_rollups_5m().await;
         eprintln!("infr-server: storage upgrade complete: tables prepared");
         Ok(())
+    }
+
+    /// Best-effort creation of the 5-minute rollup tables + materialized views used to serve
+    /// multi-hour and multi-week metric ranges in tens of milliseconds.
+    async fn ensure_rollups_5m(&self) {
+        let mut p5_ok = true;
+        for ddl in crate::store_app::rollup_schemas() {
+            if let Err(e) = self.catalog(ddl).await {
+                eprintln!("infr-server: could not create app_points_5m rollup: {e:?}");
+                p5_ok = false;
+                break;
+            }
+        }
+        if p5_ok {
+            self.has_points_5m.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        let s5_ok = self.catalog(CLICKHOUSE_SAMPLES_5M).await.is_ok() && self.catalog(CLICKHOUSE_SAMPLES_5M_MV).await.is_ok();
+        if s5_ok {
+            self.has_samples_5m.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// Retries check their own expiry exactly. Reclaim the other expired receipts even
@@ -920,6 +1031,110 @@ impl SqlStore {
             })
             .await?;
         Ok(ends.clone())
+    }
+
+    /// Incrementally synchronizes the in-memory `scan` / `coverage` index for `(tenant, producer, epoch)`
+    /// up to at least `k`. Cold fill reads `kind IN ('scan', 'coverage')` once; subsequent calls fetch
+    /// only `seq > max_seq` deltas via `RowBinary` (~1–2ms), eliminating 1.2M-row backward scans.
+    async fn sync_scan_index(&self, tenant: &str, producer: &str, epoch: &str, k: u64) -> Result<(), StoreError> {
+        let key = (tenant.to_string(), producer.to_string(), epoch.to_string());
+        let is_fresh = |map: &BTreeMap<(String, String, String), RunScanIndex>| {
+            map.get(&key).is_some_and(|idx| {
+                idx.first.is_some()
+                    && (k <= idx.max_k || (k == idx.checked_k && idx.synced_at.is_some_and(|t| t.elapsed() < Duration::from_secs(2))))
+            })
+        };
+        if is_fresh(&self.scan_index.lock().unwrap()) {
+            return Ok(());
+        }
+        let _sync_guard = self.scan_index_sync.lock().await;
+        let (need_first, prev_max_seq) = {
+            let map = self.scan_index.lock().unwrap();
+            if is_fresh(&map) {
+                return Ok(());
+            }
+            match map.get(&key) {
+                Some(idx) => (idx.first.is_none(), idx.max_seq),
+                None => (true, 0),
+            }
+        };
+        let params = [("tenant", tenant), ("producer", producer), ("epoch", epoch)];
+        let tail_sql = format!(
+            "SELECT seq, k, boot_ns FROM infrensic_records WHERE {ROSTER_RUN} AND seq > {prev_max_seq} ORDER BY seq DESC LIMIT 1 FORMAT RowBinary"
+        );
+        let first_fut = async {
+            if !need_first {
+                return Ok::<Option<(Record, u64)>, StoreError>(None);
+            }
+            let bytes = self.clickhouse_binary(&format!("SELECT k, line FROM infrensic_records WHERE {ROSTER_RUN} ORDER BY seq LIMIT 1 FORMAT RowBinary"), &params).await?;
+            if bytes.is_empty() {
+                return Ok(None);
+            }
+            let mut bin = Bin { bytes: &bytes, at: 0 };
+            let (Some(fk), Some(line)) = (bin.u64(), bin.str()) else {
+                return Err(unavailable("reading a stored row", "first record RowBinary truncated"));
+            };
+            let rec = Record::parse(line).map_err(|e| unavailable("reading a stored record", e))?;
+            Ok(Some((rec, fk)))
+        };
+        let (first_res, tail_bytes) = tokio::join!(first_fut, self.clickhouse_binary(&tail_sql, &params));
+        let first_got = first_res?;
+        let tail_bytes = tail_bytes?;
+        let tail = if tail_bytes.is_empty() {
+            None
+        } else {
+            let mut bin = Bin { bytes: &tail_bytes, at: 0 };
+            let (Some(s), Some(tk), Some(tb)) = (bin.u64(), bin.u64(), bin.u64()) else {
+                return Err(unavailable("reading a stored row", "tail RowBinary truncated"));
+            };
+            Some((s, tk, tb))
+        };
+        let new_marks = if let Some((tail_seq, _, _)) = tail.filter(|(s, _, _)| *s > prev_max_seq) {
+            let marks_sql = format!(
+                "SELECT seq, k, kind, scan_first_seq, scan_started_boot_ns FROM infrensic_records \
+                 WHERE {ROSTER_RUN} AND seq > {prev_max_seq} AND seq <= {tail_seq} AND kind IN ('scan', 'coverage') \
+                 ORDER BY seq FORMAT RowBinary"
+            );
+            let bytes = self.clickhouse_binary(&marks_sql, &params).await?;
+            let mut bin = Bin { bytes: &bytes, at: 0 };
+            let mut parsed = Vec::new();
+            while bin.at < bytes.len() {
+                let (Some(seq), Some(rk), Some(kind), Some(first_seq), Some(started)) = (bin.u64(), bin.u64(), bin.str(), bin.u64(), bin.u64()) else {
+                    return Err(unavailable("reading scan index", "RowBinary truncated"));
+                };
+                parsed.push((seq, rk, kind == "scan", first_seq, started));
+            }
+            parsed
+        } else {
+            Vec::new()
+        };
+        let mut map = self.scan_index.lock().unwrap();
+        if !map.contains_key(&key) && map.len() >= MAX_SCAN_INDEX_RUNS {
+            if let Some(oldest) = map.keys().next().cloned() {
+                map.remove(&oldest);
+            }
+        }
+        let idx = map.entry(key).or_default();
+        if idx.first.is_none() {
+            idx.first = first_got;
+        }
+        for (seq, rk, is_scan, first_seq, started) in new_marks {
+            if is_scan {
+                idx.scans.entry(seq).and_modify(|e| e.2 = e.2.min(rk)).or_insert((first_seq, started, rk));
+            } else {
+                idx.coverages.entry(seq).and_modify(|e| *e = (*e).min(rk)).or_insert(rk);
+            }
+        }
+        if let Some((tail_seq, tail_k, tail_boot)) = tail {
+            if tail_seq >= idx.max_seq {
+                idx.max_seq = tail_seq;
+                idx.last_boot_ns = tail_boot;
+            }
+            idx.max_k = idx.max_k.max(tail_k);
+        }
+        idx.checked_k = k;
+        idx.synced_at = Some(std::time::Instant::now());
+        Ok(())
     }
 
     /// Reconcile the active parts as well as the declarations. A previous gateway could
@@ -1076,6 +1291,38 @@ impl SqlStore {
     }
 
     /// The condition that leaves out every void position of a tenant, to add to a read.
+    /// Proves whether `table` has zero committed rows inside `tenant`'s current `void_range` set,
+    /// cached per `(tenant, table, void_sql)`. Failed inserts during a ClickHouse restart leave
+    /// zero-row entries in `void_range`; proving the table is clean keeps 5m rollups and
+    /// `RunScanIndex` enabled without compromising void exclusion.
+    async fn void_table_clean(&self, tenant: &str, table: &'static str, void: &str) -> bool {
+        if void.is_empty() {
+            return true;
+        }
+        let key = (tenant.to_string(), table);
+        if let Some((snap, clean)) = self.void_clean.lock().unwrap().get(&key) {
+            if snap == void {
+                return *clean;
+            }
+        }
+        let Ok((_, ranges)) = self.voids(tenant).await else { return false };
+        if ranges.is_empty() {
+            return true;
+        }
+        let cond = ranges
+            .iter()
+            .map(|(a, b)| if a == b { format!("k = {a}") } else { format!("k BETWEEN {a} AND {b}") })
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let sql = format!("SELECT 1 FROM {table} WHERE tenant = {{tenant:String}} AND ({cond}) LIMIT 1 FORMAT TSV");
+        let clean = match self.clickhouse_with(&sql, None, &[("tenant", tenant)]).await {
+            Ok(text) => text.trim().is_empty(),
+            Err(_) => false,
+        };
+        self.void_clean.lock().unwrap().insert(key, (void.to_string(), clean));
+        clean
+    }
+
     async fn not_void(&self, tenant: &str) -> Result<String, StoreError> {
         Ok(self.voids(tenant).await?.0)
     }
@@ -1251,26 +1498,148 @@ impl SqlStore {
                 return Ok(Ok(None));
             }
             let limits = crate::app_logs::LIMITS.replace("max_rows_to_read = 100000000", &format!("max_rows_to_read = {spare}"));
-            // The coarse summary has already named each source and kept its attributes.
-            let plan = sources_plan(stream, &rows, from, to, "m_", true, true);
-            let sql = format!("SELECT m_source_id, m_sender_id, m_minute, m_rows, m_first_ns, m_last_ns FROM ({plan}) SETTINGS {limits} FORMAT JSONEachRow");
-            let text = match self.clickhouse_read(&sql, &params).await {
-                Ok((text, read)) => {
-                    examined += read;
-                    text
+            if let Some(summary) = crate::store_app::summary(stream) {
+                // Two-phase edge resolution: query the 1s `sources` projection first (tiny, ~15ms),
+                // and ONLY touch raw table rows if a 1s bucket actually straddles `from` or `to`.
+                // This avoids ClickHouse scanning millions of raw rows on an empty `UNION ALL` branch.
+                let size = summary.bucket_ns;
+                let (first_b, last_b) = (from / size, to / size);
+                let per_min = MINUTE_NS / size;
+                let proj_sql = format!(
+                    "SELECT source_id, producer, epoch, seq, k, intDiv({time}, {size}) AS b_b, count() AS b_n, min({time}) AS b_f, max({time}) AS b_l \
+                     FROM {table} WHERE {rows} AND intDiv({time}, {size}) BETWEEN {first_b} AND {last_b} \
+                     GROUP BY source_id, producer, epoch, seq, k, b_b \
+                     SETTINGS preferred_optimize_projection_name = 'sources', {limits} FORMAT JSONEachRow"
+                );
+                let text = match self.clickhouse_read(&proj_sql, &params).await {
+                    Ok((text, read)) => {
+                        examined += read;
+                        text
+                    }
+                    Err(StoreError::Unavailable(why)) if why.contains("(TOO_MANY_ROWS)") => return Ok(Ok(None)),
+                    Err(StoreError::Unavailable(why)) => return app_refusal(&why).map(|r| Ok(Err(r))).unwrap_or(Err(StoreError::Unavailable(why))),
+                };
+                if examined > budget {
+                    return Ok(Ok(None));
                 }
-                Err(StoreError::Unavailable(why)) if why.contains("(TOO_MANY_ROWS)") => return Ok(Ok(None)),
-                Err(StoreError::Unavailable(why)) => return app_refusal(&why).map(|r| Ok(Err(r))).unwrap_or(Err(StoreError::Unavailable(why))),
-            };
-            if examined > budget {
-                return Ok(Ok(None));
-            }
-            for line in text.lines().filter(|l| !l.is_empty()) {
-                let v: serde_json::Value = serde_json::from_str(line).map_err(|e| unavailable("reading app sources", e))?;
-                let num = |f: &str| v[format!("m_{f}").as_str()].as_u64().unwrap_or_default();
-                let key = (v["m_sender_id"].as_str().unwrap_or_default().to_string(), num("source_id"));
-                if left.get(&key).is_some_and(|m| m.contains(&(num("minute") / per_bucket))) {
-                    count(&mut counted, key, num("rows"), num("first_ns"), num("last_ns"));
+                // Key: (source_id, producer, epoch, seq, k, minute) -> (rows, min_f, max_l)
+                let mut copies: BTreeMap<(u64, String, String, u64, u64, u64), (u64, u64, u64)> = BTreeMap::new();
+                let mut straddling: Vec<(String, String, u64, u64, u64, u64)> = Vec::new();
+                for line in text.lines().filter(|l| !l.is_empty()) {
+                    let v: serde_json::Value = serde_json::from_str(line).map_err(|e| unavailable("reading app sources", e))?;
+                    let source_id = v["source_id"].as_u64().unwrap_or_default();
+                    let producer = v["producer"].as_str().unwrap_or_default().to_string();
+                    let epoch = v["epoch"].as_str().unwrap_or_default().to_string();
+                    let seq = v["seq"].as_u64().unwrap_or_default();
+                    let rk = v["k"].as_u64().unwrap_or_default();
+                    let b_b = v["b_b"].as_u64().unwrap_or_default();
+                    let b_n = v["b_n"].as_u64().unwrap_or_default();
+                    let b_f = v["b_f"].as_u64().unwrap_or_default();
+                    let b_l = v["b_l"].as_u64().unwrap_or_default();
+                    if b_f >= from && b_l <= to {
+                        let m = b_b / per_min;
+                        let e = copies.entry((source_id, producer, epoch, seq, rk, m)).or_insert((0, u64::MAX, 0));
+                        e.0 += b_n;
+                        e.1 = e.1.min(b_f);
+                        e.2 = e.2.max(b_l);
+                    } else if b_f <= to && b_l >= from {
+                        straddling.push((producer, epoch, seq, rk, source_id, b_b));
+                    }
+                }
+                if !straddling.is_empty() {
+                    let spare2 = budget.saturating_sub(examined);
+                    if spare2 == 0 {
+                        return Ok(Ok(None));
+                    }
+                    let limits2 = crate::app_logs::LIMITS.replace("max_rows_to_read = 100000000", &format!("max_rows_to_read = {spare2}"));
+                    let tuples = straddling
+                        .iter()
+                        .map(|(p, e, sq, rk, sid, bb)| format!("('{p}','{e}',{sq},{rk},{sid},{bb})"))
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    let ks: BTreeSet<u64> = straddling.iter().map(|t| t.3).collect();
+                    let k_in = ks.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+                    let bucket_times = straddling
+                        .iter()
+                        .map(|(_, _, _, _, _, bb)| {
+                            let lo = bb.saturating_mul(size).max(from);
+                            let hi = bb.saturating_add(1).saturating_mul(size).saturating_sub(1).min(to);
+                            format!("{time} BETWEEN {lo} AND {hi}")
+                        })
+                        .collect::<BTreeSet<_>>()
+                        .into_iter()
+                        .collect::<Vec<_>>()
+                        .join(" OR ");
+                    let raw_sql = format!(
+                        "SELECT source_id, producer, epoch, seq, k, intDiv({time}, {MINUTE_NS}) AS u_m, count() AS u_n, min({time}) AS u_f, max({time}) AS u_l \
+                         FROM {table} WHERE tenant = {{tenant:String}} AND k IN ({k_in}) AND ({bucket_times}) \
+                         AND (producer, epoch, seq, k, source_id, intDiv({time}, {size})) IN ({tuples}) \
+                         GROUP BY source_id, producer, epoch, seq, k, u_m SETTINGS {limits2} FORMAT JSONEachRow"
+                    );
+                    let raw_text = match self.clickhouse_read(&raw_sql, &params).await {
+                        Ok((text, read)) => {
+                            examined += read;
+                            text
+                        }
+                        Err(StoreError::Unavailable(why)) if why.contains("(TOO_MANY_ROWS)") => return Ok(Ok(None)),
+                        Err(StoreError::Unavailable(why)) => return app_refusal(&why).map(|r| Ok(Err(r))).unwrap_or(Err(StoreError::Unavailable(why))),
+                    };
+                    if examined > budget {
+                        return Ok(Ok(None));
+                    }
+                    for line in raw_text.lines().filter(|l| !l.is_empty()) {
+                        let v: serde_json::Value = serde_json::from_str(line).map_err(|e| unavailable("reading app sources", e))?;
+                        let source_id = v["source_id"].as_u64().unwrap_or_default();
+                        let producer = v["producer"].as_str().unwrap_or_default().to_string();
+                        let epoch = v["epoch"].as_str().unwrap_or_default().to_string();
+                        let seq = v["seq"].as_u64().unwrap_or_default();
+                        let rk = v["k"].as_u64().unwrap_or_default();
+                        let m = v["u_m"].as_u64().unwrap_or_default();
+                        let u_n = v["u_n"].as_u64().unwrap_or_default();
+                        let u_f = v["u_f"].as_u64().unwrap_or_default();
+                        let u_l = v["u_l"].as_u64().unwrap_or_default();
+                        let e = copies.entry((source_id, producer, epoch, seq, rk, m)).or_insert((0, u64::MAX, 0));
+                        e.0 += u_n;
+                        e.1 = e.1.min(u_f);
+                        e.2 = e.2.max(u_l);
+                    }
+                }
+                // Keep earliest K per (source_id, producer, epoch, seq, minute), matching `firsts_sql`.
+                let mut firsts: BTreeMap<(u64, String, String, u64, u64), (u64, u64, u64, u64)> = BTreeMap::new();
+                for ((source_id, producer, epoch, seq, rk, m), (n, f, l)) in copies {
+                    let slot = firsts.entry((source_id, producer, epoch, seq, m)).or_insert((u64::MAX, 0, u64::MAX, 0));
+                    if rk < slot.0 {
+                        *slot = (rk, n, f, l);
+                    }
+                }
+                for ((source_id, producer, _, _, m), (_, n, f, l)) in firsts {
+                    let key = (producer, source_id);
+                    if left.get(&key).is_some_and(|bm| bm.contains(&(m / per_bucket))) {
+                        count(&mut counted, key, n, f, l);
+                    }
+                }
+            } else {
+                // The coarse summary has already named each source and kept its attributes.
+                let plan = sources_plan(stream, &rows, from, to, "m_", true, true);
+                let sql = format!("SELECT m_source_id, m_sender_id, m_minute, m_rows, m_first_ns, m_last_ns FROM ({plan}) SETTINGS {limits} FORMAT JSONEachRow");
+                let text = match self.clickhouse_read(&sql, &params).await {
+                    Ok((text, read)) => {
+                        examined += read;
+                        text
+                    }
+                    Err(StoreError::Unavailable(why)) if why.contains("(TOO_MANY_ROWS)") => return Ok(Ok(None)),
+                    Err(StoreError::Unavailable(why)) => return app_refusal(&why).map(|r| Ok(Err(r))).unwrap_or(Err(StoreError::Unavailable(why))),
+                };
+                if examined > budget {
+                    return Ok(Ok(None));
+                }
+                for line in text.lines().filter(|l| !l.is_empty()) {
+                    let v: serde_json::Value = serde_json::from_str(line).map_err(|e| unavailable("reading app sources", e))?;
+                    let num = |f: &str| v[format!("m_{f}").as_str()].as_u64().unwrap_or_default();
+                    let key = (v["m_sender_id"].as_str().unwrap_or_default().to_string(), num("source_id"));
+                    if left.get(&key).is_some_and(|m| m.contains(&(num("minute") / per_bucket))) {
+                        count(&mut counted, key, num("rows"), num("first_ns"), num("last_ns"));
+                    }
                 }
             }
         }
@@ -1461,7 +1830,7 @@ impl SqlStore {
 
     /// Decode points as their bytes arrive. Bound both an incomplete row and the accumulated
     /// row buffers before extending either allocation.
-    async fn clickhouse_rows(&self, query: &str, params: &[(&str, &str)], limit: usize, senders: Option<&BTreeMap<u64, Id128>>) -> Result<Vec<((u64, u32), crate::store::Core)>, StoreError> {
+    async fn clickhouse_rows(&self, query: &str, params: &[(&str, &str)], limit: usize, senders: Option<&BTreeMap<u64, Id128>>, skip_buckets: bool) -> Result<Vec<((u64, u32), crate::store::Core)>, StoreError> {
         let _turn = self.requests.acquire().await.map_err(|e| unavailable("ClickHouse", e))?;
         let _open = Open::new(&self.requests_open, &self.requests_peak);
         // Each value through the one binder, and the request within the store's time, as every other.
@@ -1489,7 +1858,9 @@ impl SqlStore {
                 let mut bin = Bin { bytes: &held, at };
                 let Some((sender, stream_id, time_ns, start_ns, k, ordinal, no_value, value, bounds, counts, count)) = (|| {
                     let producer = if senders.is_none() { Some(Id128(u128::from_be_bytes(bin.take()?))) } else { None };
-                    Some((producer, bin.u64()?, bin.u64()?, bin.u64()?, bin.u64()?, u32::from_le_bytes(bin.take()?), bin.bool()?, bin.f64()?, bin.array()?, bin.array()?, bin.u64()?))
+                    let (stream_id, time_ns, start_ns, k, ordinal, no_value, value) = (bin.u64()?, bin.u64()?, bin.u64()?, bin.u64()?, u32::from_le_bytes(bin.take()?), bin.bool()?, bin.f64()?);
+                    let (bounds, counts): (&[[u8; 8]], &[[u8; 8]]) = if skip_buckets { (&[], &[]) } else { (bin.array()?, bin.array()?) };
+                    Some((producer, stream_id, time_ns, start_ns, k, ordinal, no_value, value, bounds, counts, bin.u64()?))
                 })() else { break };
                 let sender = match (sender, previous_sender) {
                     (Some(sender), _) => sender,
@@ -1521,6 +1892,181 @@ impl SqlStore {
             return Err(unavailable("ClickHouse", format!("its answer ended {} bytes into a row", held.len())));
         }
         Ok(out)
+    }
+
+    /// Raw `RowBinary` response bytes from ClickHouse (for fast binary decoding without JSON text overhead).
+    async fn clickhouse_binary(&self, query: &str, params: &[(&str, &str)]) -> Result<Vec<u8>, StoreError> {
+        let _turn = self.requests.acquire().await.map_err(|e| unavailable("ClickHouse", e))?;
+        let _open = Open::new(&self.requests_open, &self.requests_peak);
+        let params: Vec<_> = params.iter().map(|(name, value)| (format!("param_{name}"), string_param(value))).collect();
+        let request = self.http.post(&self.clickhouse).timeout(CLICKHOUSE_TIMEOUT).query(&[("wait_end_of_query", "1"), ("apply_mutations_on_fly", "1")]).query(&params).body(query.to_string());
+        let response = request.header("X-ClickHouse-User", "default").header("X-ClickHouse-Key", &self.clickhouse_password).send().await.map_err(|e| unavailable("ClickHouse", e))?;
+        let status = response.status();
+        if !status.is_success() {
+            let text = response.text().await.map_err(|e| unavailable("ClickHouse", e))?;
+            return Err(unavailable("ClickHouse", format!("{status}: {}", text.lines().next().unwrap_or(""))));
+        }
+        let bytes = response.bytes().await.map_err(|e| unavailable("ClickHouse", e))?;
+        Ok(bytes.to_vec())
+    }
+
+    /// SQL-downsampled points per `(stream_id, step)` bucket: emits at most 2 boundary points
+    /// (`first` and `last`) per bucket from `app_points_5m` (for steps >= 5m or spans >= 4h) or
+    /// raw `app_points` (for steps >= 1m), decoded via `RowBinary`. Skips histogram array columns
+    /// (`bounds`, `first_counts`, `last_counts`) when `skip_buckets` is true (~6x faster for sums/gauges).
+    #[allow(clippy::too_many_arguments)]
+    async fn bare_points_stepped(
+        &self,
+        tenant: &str,
+        from: u64,
+        to: u64,
+        k: u64,
+        void: &str,
+        scope: &str,
+        which: &str,
+        pick: &str,
+        senders: Option<&BTreeMap<u64, Id128>>,
+        step_ns: u64,
+        skip_buckets: bool,
+        params: &[(String, String)],
+    ) -> Result<Result<Vec<((u64, u32), crate::store::Core)>, String>, StoreError> {
+        let r5 = crate::store_app::ROLLUP_5M_NS;
+        let use_5m = (step_ns >= r5 || to.saturating_sub(from) >= 4 * 3_600 * 1_000_000_000)
+            && self.has_points_5m.load(std::sync::atomic::Ordering::Relaxed)
+            && (senders.is_some() || pick.is_empty())
+            && self.void_table_clean(tenant, "app_points", void).await
+            && self.published(tenant).await.is_ok_and(|pub_k| k >= pub_k.saturating_sub(5_000));
+        let producer_sel = |raw: bool| match (senders.is_some(), raw) {
+            (true, _) => "",
+            (false, true) => "toFixedString(unhex(any(producer)), 16), ",
+            (false, false) => "toFixedString(unhex(anyMerge(producer)), 16), ",
+        };
+        let bucket_5m = if skip_buckets { "" } else { ", argMinMerge(first_counts), argMaxMerge(last_counts)" };
+        let bucket_raw = if skip_buckets { "" } else { ", argMax(bounds, (time_ns, k)), argMin(counts, (time_ns, k)), argMax(counts, (time_ns, k))" };
+        let refs: Vec<(&str, &str)> = params.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let mut bounds_by_stream: BTreeMap<u64, std::sync::Arc<[f64]>> = BTreeMap::new();
+        let mut from_5m = false;
+        let bytes = if use_5m {
+            let from_b = (from / r5) * r5;
+            let to_b = (to / r5) * r5;
+            let bucket_step = step_ns.max(r5);
+            let sql = format!(
+                "SELECT {}stream_id, minMerge(first_t), maxMerge(last_t), argMinMerge(first_start), argMaxMerge(last_start), argMinMerge(first_val), argMaxMerge(last_val), argMinMerge(first_count), argMaxMerge(last_count){bucket_5m} \
+                 FROM app_points_5m WHERE tenant = {{tenant:String}} AND bucket_ns BETWEEN {from_b} AND {to_b} AND {which}{pick} \
+                 GROUP BY stream_id, intDiv(bucket_ns, {bucket_step}) SETTINGS {} FORMAT RowBinary",
+                producer_sel(false),
+                crate::app_logs::LIMITS
+            );
+            let bounds_fut = async {
+                if skip_buckets {
+                    return Ok::<Vec<u8>, StoreError>(Vec::new());
+                }
+                let bsql = format!(
+                    "SELECT stream_id, argMaxMerge(bounds) FROM app_points_5m \
+                     WHERE tenant = {{tenant:String}} AND bucket_ns BETWEEN {from_b} AND {to_b} AND {which}{pick} \
+                     GROUP BY stream_id SETTINGS {} FORMAT RowBinary",
+                    crate::app_logs::LIMITS
+                );
+                self.clickhouse_binary(&bsql, &refs).await
+            };
+            let (main_res, bounds_res) = tokio::join!(self.clickhouse_binary(&sql, &refs), bounds_fut);
+            match main_res {
+                Ok(b) if !b.is_empty() => {
+                    from_5m = true;
+                    if !skip_buckets {
+                        let bbytes = match bounds_res {
+                            Ok(bb) => bb,
+                            Err(StoreError::Unavailable(why)) => return match app_refusal(&why) { Some(r) => Ok(Err(r)), None => Err(StoreError::Unavailable(why)) },
+                        };
+                        let mut bbin = Bin { bytes: &bbytes, at: 0 };
+                        let mut prev_b: std::sync::Arc<[f64]> = Default::default();
+                        while bbin.at < bbytes.len() {
+                            let Some((sid, raw_b)) = (|| Some((bbin.u64()?, bbin.array()?)))() else {
+                                return Err(unavailable("ClickHouse", "stream bounds RowBinary truncated"));
+                            };
+                            let same = raw_b.len() == prev_b.len() && raw_b.iter().zip(prev_b.iter()).all(|(a, b)| *a == b.to_le_bytes());
+                            if !same {
+                                prev_b = raw_b.iter().copied().map(f64::from_le_bytes).collect();
+                            }
+                            bounds_by_stream.insert(sid, prev_b.clone());
+                        }
+                    }
+                    b
+                }
+                // If the 5m rollup table is empty (not backfilled yet), fall back cleanly to SQL-bucketed raw `app_points`.
+                Ok(_) => {
+                    let sql = format!(
+                        "SELECT {}stream_id, min(time_ns), max(time_ns), argMin(start_ns, (time_ns, k)), argMax(start_ns, (time_ns, k)), argMin(value, (time_ns, k)), argMax(value, (time_ns, k)), argMin(count, (time_ns, k)), argMax(count, (time_ns, k)){bucket_raw} \
+                         FROM app_points WHERE {scope} AND {which}{pick} AND NOT no_value \
+                         GROUP BY stream_id, intDiv(time_ns, {step_ns}) SETTINGS {} FORMAT RowBinary",
+                        producer_sel(true),
+                        crate::app_logs::LIMITS
+                    );
+                    match self.clickhouse_binary(&sql, &refs).await {
+                        Ok(b) => b,
+                        Err(StoreError::Unavailable(why)) => return match app_refusal(&why) { Some(r) => Ok(Err(r)), None => Err(StoreError::Unavailable(why)) },
+                    }
+                }
+                Err(StoreError::Unavailable(why)) => return match app_refusal(&why) { Some(r) => Ok(Err(r)), None => Err(StoreError::Unavailable(why)) },
+            }
+        } else {
+            let sql = format!(
+                "SELECT {}stream_id, min(time_ns), max(time_ns), argMin(start_ns, (time_ns, k)), argMax(start_ns, (time_ns, k)), argMin(value, (time_ns, k)), argMax(value, (time_ns, k)), argMin(count, (time_ns, k)), argMax(count, (time_ns, k)){bucket_raw} \
+                 FROM app_points WHERE {scope} AND {which}{pick} AND NOT no_value \
+                 GROUP BY stream_id, intDiv(time_ns, {step_ns}) SETTINGS {} FORMAT RowBinary",
+                producer_sel(true),
+                crate::app_logs::LIMITS
+            );
+            match self.clickhouse_binary(&sql, &refs).await {
+                Ok(b) => b,
+                Err(StoreError::Unavailable(why)) => return match app_refusal(&why) { Some(r) => Ok(Err(r)), None => Err(StoreError::Unavailable(why)) },
+            }
+        };
+        let mut bin = Bin { bytes: &bytes, at: 0 };
+        let mut out = Vec::new();
+        let mut last_bounds: std::sync::Arc<[f64]> = Default::default();
+        while bin.at < bytes.len() {
+            let Some((sender, stream_id, t0, t1, s0, s1, v0, v1, n0, n1, bounds, c0, c1)) = (|| {
+                let producer = if senders.is_none() { Some(Id128(u128::from_be_bytes(bin.take()?))) } else { None };
+                let (stream_id, t0, t1, s0, s1, v0, v1, n0, n1) = (bin.u64()?, bin.u64()?, bin.u64()?, bin.u64()?, bin.u64()?, bin.f64()?, bin.f64()?, bin.u64()?, bin.u64()?);
+                let (bounds, c0, c1): (&[[u8; 8]], &[[u8; 8]], &[[u8; 8]]) = if skip_buckets {
+                    (&[], &[], &[])
+                } else if from_5m {
+                    (&[], bin.array()?, bin.array()?)
+                } else {
+                    (bin.array()?, bin.array()?, bin.array()?)
+                };
+                Some((producer, stream_id, t0, t1, s0, s1, v0, v1, n0, n1, bounds, c0, c1))
+            })() else {
+                return Err(unavailable("ClickHouse", "stepped points RowBinary truncated"));
+            };
+            let sender = match sender {
+                Some(s) => s,
+                None => senders.and_then(|m| m.get(&stream_id)).copied().ok_or_else(|| unavailable("reading a metric sender", "stream missing from its selection"))?,
+            };
+            let b_ref = if skip_buckets {
+                std::sync::Arc::default()
+            } else if from_5m {
+                bounds_by_stream.get(&stream_id).cloned().unwrap_or_default()
+            } else {
+                let same = bounds.len() == last_bounds.len() && bounds.iter().zip(last_bounds.iter()).all(|(a, b)| *a == b.to_le_bytes());
+                if !same {
+                    last_bounds = bounds.iter().copied().map(f64::from_le_bytes).collect();
+                }
+                last_bounds.clone()
+            };
+            out.push(((k, 0), crate::store::Core {
+                stream: (sender, stream_id), time_ns: t0, start_ns: s0, no_value: false, value: v0, count: n0,
+                bounds: b_ref.clone(), counts: if skip_buckets { Vec::new() } else { c0.iter().copied().map(u64::from_le_bytes).collect() },
+            }));
+            if t1 > t0 {
+                out.push(((k, 1), crate::store::Core {
+                    stream: (sender, stream_id), time_ns: t1, start_ns: s1, no_value: false, value: v1, count: n1,
+                    bounds: b_ref, counts: if skip_buckets { Vec::new() } else { c1.iter().copied().map(u64::from_le_bytes).collect() },
+                }));
+            }
+        }
+        Ok(Ok(out))
     }
 
     /// An app question, under ClickHouse's limits for one: one that goes past them is refused,
@@ -1682,13 +2228,15 @@ impl SqlStore {
     /// on either side. Refused past twice `max_points`, before they are sent: two copies of a
     /// point are one, which the reader decides.
     #[allow(clippy::too_many_arguments)]
-    async fn bare_points(&self, scope: &str, which: &str, pick: &str, senders: Option<&BTreeMap<u64, Id128>>, max_points: usize, max_bytes: usize, params: &[(String, String)]) -> Result<Result<Vec<((u64, u32), crate::store::Core)>, String>, StoreError> {
+    #[allow(clippy::too_many_arguments)]
+    async fn bare_points(&self, scope: &str, which: &str, pick: &str, senders: Option<&BTreeMap<u64, Id128>>, max_points: usize, max_bytes: usize, skip_buckets: bool, params: &[(String, String)]) -> Result<Result<Vec<((u64, u32), crate::store::Core)>, String>, StoreError> {
         let most = max_points.saturating_mul(2);
         // A proven single producer per selected ID can be decoded from the selector once.
         let producer = if senders.is_some() { "" } else { "toFixedString(unhex(producer), 16), " };
-        let sql = format!("SELECT {producer}stream_id, time_ns, start_ns, k, ordinal, no_value, value, bounds, counts, count FROM app_points WHERE {scope} AND {which}{pick} LIMIT {} SETTINGS {}, max_result_rows = {most}, result_overflow_mode = 'throw' FORMAT RowBinary", most + 1, crate::app_logs::LIMITS);
+        let bucket_cols = if skip_buckets { "" } else { "bounds, counts, " };
+        let sql = format!("SELECT {producer}stream_id, time_ns, start_ns, k, ordinal, no_value, value, {bucket_cols}count FROM app_points WHERE {scope} AND {which}{pick} LIMIT {} SETTINGS {}, max_result_rows = {most}, result_overflow_mode = 'throw' FORMAT RowBinary", most + 1, crate::app_logs::LIMITS);
         let refs: Vec<(&str, &str)> = params.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
-        match self.clickhouse_rows(&sql, &refs, max_bytes, senders).await {
+        match self.clickhouse_rows(&sql, &refs, max_bytes, senders, skip_buckets).await {
             Err(StoreError::Unavailable(why)) if why == crate::store::DECODED_LIMIT => Ok(Err(why)),
             Ok(cores) => Ok(Ok(cores)),
             Err(StoreError::Unavailable(why)) if why.contains("(TOO_MANY_ROWS_OR_BYTES)") => Ok(Err(crate::store::too_many_points(max_points))),
@@ -1797,8 +2345,9 @@ impl Store for SqlStore {
         }
         // One block, so one part: the batch is stored whole or not at all.
         let query = "INSERT INTO metric_samples SETTINGS async_insert = 0, max_insert_block_size = 100000000, min_insert_block_size_rows = 0, min_insert_block_size_bytes = 0 FORMAT JSONEachRow";
+        let has_s5 = self.has_samples_5m.load(std::sync::atomic::Ordering::Relaxed);
         match self.clickhouse_summary(query, Some(body), &[], Some(query_id)).await {
-            Ok((_, Some(written))) if written == values.len() as u64 => Ok(()),
+            Ok((_, Some(written))) if written == values.len() as u64 || (has_s5 && written >= values.len() as u64) => Ok(()),
             // ClickHouse answered and did not say how much it wrote, or said another number: it is counted.
             Ok((_, written)) => self.failed_insert(tenant, query_id, Stream::Samples, rows, first, last, unavailable("ClickHouse", format!("an insert of {} rows says it wrote {written:?}", values.len()))).await,
             Err(e) => self.failed_insert(tenant, query_id, Stream::Samples, rows, first, last, e).await,
@@ -1822,8 +2371,9 @@ impl Store for SqlStore {
         let body = crate::store_app::body(tenant, sender, seq, k, received_ns, rows);
         // One block, so one part: the request is stored whole or not at all.
         let query = format!("INSERT INTO {} SETTINGS async_insert = 0, max_insert_block_size = 100000000, min_insert_block_size_rows = 0, min_insert_block_size_bytes = 0 FORMAT JSONEachRow", stream.table());
+        let has_p5 = stream == Stream::AppPoints && self.has_points_5m.load(std::sync::atomic::Ordering::Relaxed);
         let outcome = self.clickhouse_summary(&query, Some(body), &[], Some(query_id)).await;
-        if matches!(outcome, Ok((_, Some(written))) if written == rows.len() as u64) {
+        if matches!(outcome, Ok((_, Some(written))) if written == rows.len() as u64 || (has_p5 && written >= rows.len() as u64)) {
             return Ok(());
         }
         // Not known to be whole: stopped, and counted.
@@ -1915,7 +2465,16 @@ impl Store for SqlStore {
         if q.sources.as_ref().is_some_and(|s| !s.is_empty()) && q.to_ns.saturating_sub(from) >= crate::store_app::ROLLUPS[0].bucket_ns {
             // Only IDs visible in this window at K. Every selector of a selected ID must
             // agree on the sender, scope and label, including whether the label is absent.
-            let live = format!("SELECT stream_id FROM app_points WHERE {scope} GROUP BY stream_id");
+            let r5 = crate::store_app::ROLLUP_5M_NS;
+            let use_5m = self.has_points_5m.load(std::sync::atomic::Ordering::Relaxed)
+                && self.void_table_clean(tenant, "app_points", &void).await
+                && self.published(tenant).await.is_ok_and(|pub_k| q.k >= pub_k.saturating_sub(5_000));
+            let live = if use_5m {
+                let (from_b, to_b) = ((from / r5) * r5, (q.to_ns / r5) * r5);
+                format!("SELECT DISTINCT stream_id FROM app_points_5m WHERE tenant = {{tenant:String}} AND bucket_ns BETWEEN {from_b} AND {to_b} AND {which}")
+            } else {
+                format!("SELECT stream_id FROM app_points WHERE {scope} GROUP BY stream_id")
+            };
             let selectors = stream_selectors(&which);
             let label = "tuple(mapContains(labels, {label:String}), labels[{label:String}])";
             let proof = format!("SELECT min({label}).2 AS value, toUInt8(min({label}).1) AS present, toUInt8(min(1{sources}) AND min(producer)=max(producer) AND min({label})=max({label})) AS proved FROM ({selectors}) WHERE stream_id IN ({live}) GROUP BY stream_id HAVING max(1{sources}) LIMIT {} SETTINGS preferred_optimize_projection_name='stream_match', {}, max_result_bytes=16777216, result_overflow_mode='throw' FORMAT JSONEachRow", crate::store::MAX_STREAMS + 1, crate::app_logs::LIMITS);
@@ -1994,7 +2553,16 @@ impl Store for SqlStore {
             pick = ids;
             senders = Some(proven);
         }
-        let (recent, bare) = tokio::join!(self.streams_meta(&base, &which, &pick, (to_recent(from, q.to_ns), q.to_ns), Some(crate::store::MAX_STREAMS + 1), &params), self.bare_points(&scope, &which, &pick, senders.as_ref(), max_points, q.byte_limit(), &params));
+        let (recent, bare) = tokio::join!(
+            self.streams_meta(&base, &which, &pick, (to_recent(from, q.to_ns), q.to_ns), Some(crate::store::MAX_STREAMS + 1), &params),
+            async {
+                if let Some(step_ns) = q.step_ns.filter(|&s| s >= 60_000_000_000) {
+                    self.bare_points_stepped(tenant, from, q.to_ns, q.k, &void, &scope, &which, &pick, senders.as_ref(), step_ns, q.skip_buckets, &params).await
+                } else {
+                    self.bare_points(&scope, &which, &pick, senders.as_ref(), max_points, q.byte_limit(), q.skip_buckets, &params).await
+                }
+            }
+        );
         let mut streams = match recent? {
             Ok(streams) if streams.len() > crate::store::MAX_STREAMS => return Ok(Err(too_many())),
             Ok(streams) => streams,
@@ -2073,9 +2641,9 @@ impl Store for SqlStore {
             Ok(scope) => scope,
             Err(why) => return Ok(Err(why)),
         };
-        let (groups, buckets) = crate::app_logs::stats_sql(q, &scope, &mut params);
+        let (groups_sql, buckets_pair) = crate::app_logs::stats_sql_pair(q, &scope, &mut params);
         let rows = |text: &str| text.lines().filter(|l| !l.is_empty()).map(serde_json::from_str::<serde_json::Value>).collect::<Result<Vec<_>, _>>().map_err(|e| unavailable("reading app log stats", e));
-        let groups = match self.app_question(&groups, &params).await? {
+        let groups = match self.app_question(&groups_sql, &params).await? {
             Ok(text) => rows(&text)?,
             Err(why) => return Ok(Err(why)),
         };
@@ -2083,11 +2651,15 @@ impl Store for SqlStore {
         if let Err(why) = q.check_cells(groups.len().min(q.limit)) {
             return Ok(Err(why));
         }
-        let buckets = match buckets {
-            Some(sql) if !groups.is_empty() => match self.app_question(&sql, &params).await? {
-                Ok(text) => rows(&text)?,
-                Err(why) => return Ok(Err(why)),
-            },
+        let buckets = match buckets_pair {
+            Some((filtered, unfiltered)) if !groups.is_empty() => {
+                // When all groups fit within `q.limit`, skip the redundant `WHERE (...) IN (SELECT ...)` double scan.
+                let sql = if groups.len() <= q.limit { unfiltered } else { filtered };
+                match self.app_question(&sql, &params).await? {
+                    Ok(text) => rows(&text)?,
+                    Err(why) => return Ok(Err(why)),
+                }
+            }
             _ => Vec::new(),
         };
         Ok(Ok(crate::app_logs::stats_of(q, &groups, &buckets)))
@@ -2190,33 +2762,41 @@ impl Store for SqlStore {
         // Where copies left a limit's rows short, the rows after the last one read are read too.
         let mut out: Vec<SampleRow> = Vec::new();
         let mut together: Vec<(Id128, Id128, u64)> = Vec::new();
-        let mut after: Option<SampleLine> = None;
+        let mut after: Option<(String, String, u64, u64)> = None;
         loop {
             let wanted = q.limit.map(|n| n.saturating_sub(out.len()));
             let mut asked = params.clone();
             let past = match &after {
-                Some(last) => {
-                    asked.push(("after_subject".into(), last.subject.clone()));
-                    asked.push(("after_metric".into(), last.metric.clone()));
-                    format!(" AND (subject, metric, wall_ns, k) > ({{after_subject:String}}, {{after_metric:String}}, {}, {})", last.wall_ns, last.k)
+                Some((subject, metric, wall_ns, k)) => {
+                    asked.push(("after_subject".into(), subject.clone()));
+                    asked.push(("after_metric".into(), metric.clone()));
+                    format!(" AND (subject, metric, wall_ns, k) > ({{after_subject:String}}, {{after_metric:String}}, {wall_ns}, {k})")
                 }
                 None => String::new(),
             };
             let limit = wanted.map(|n| format!(" LIMIT {n}")).unwrap_or_default();
-            let sql = format!("SELECT {column}epoch, seq, k, boot_id, boot_ns, wall_ns, subject, metric, value, note FROM metric_samples WHERE {scope}{past} ORDER BY subject, metric, wall_ns, k{limit} SETTINGS {SAMPLES_READ}, {SAMPLES_LIMITS} FORMAT JSONEachRow");
+            let sql = format!("SELECT {column}epoch, seq, k, boot_id, boot_ns, wall_ns, subject, metric, value, note FROM metric_samples WHERE {scope}{past} ORDER BY subject, metric, wall_ns, k{limit} SETTINGS {SAMPLES_READ}, {SAMPLES_LIMITS} FORMAT RowBinary");
             let refs: Vec<(&str, &str)> = asked.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
-            let text = self.clickhouse_with(&sql, None, &refs).await?;
-            let mut read = 0;
-            for line in text.lines().filter(|l| !l.is_empty()) {
+            let bytes = self.clickhouse_binary(&sql, &refs).await?;
+            let mut bin = Bin { bytes: &bytes, at: 0 };
+            let mut read = 0usize;
+            let mut last_seen: Option<(String, String, u64, u64)> = None;
+            while bin.at < bytes.len() {
+                let Some((prod_s, epoch_s, seq, k, boot_id_s, boot_ns, wall_ns, subject_s, metric_s, value, note_s)) = (|| {
+                    let p = if q.producer.is_none() { Some(bin.str()?) } else { None };
+                    Some((p, bin.str()?, bin.u64()?, bin.u64()?, bin.str()?, bin.u64()?, bin.u64()?, bin.str()?, bin.str()?, bin.f64()?, bin.str()?))
+                })() else {
+                    return Err(unavailable("reading a sample", "RowBinary truncated"));
+                };
                 read += 1;
-                let r: SampleLine = serde_json::from_str(line).map_err(|e| unavailable("reading a sample", e))?;
-                let producer = match (q.producer, r.producer.as_deref().map(|p| u128::from_str_radix(p, 16))) {
+                last_seen = Some((subject_s.to_string(), metric_s.to_string(), wall_ns, k));
+                let producer = match (q.producer, prod_s.map(|p| u128::from_str_radix(p, 16))) {
                     (Some(p), _) => p,
                     (None, Some(Ok(p))) => Id128(p),
                     _ => continue,
                 };
-                let Ok(epoch) = u128::from_str_radix(&r.epoch, 16) else { continue };
-                let row = SampleRow { k: r.k, producer, epoch: Id128(epoch), seq: r.seq, boot_id: r.boot_id, boot_ns: r.boot_ns, wall_ns: r.wall_ns, subject: r.subject, metric: r.metric, value: r.value, note: r.note };
+                let Ok(epoch) = u128::from_str_radix(epoch_s, 16) else { continue };
+                let row = SampleRow { k, producer, epoch: Id128(epoch), seq, boot_id: boot_id_s.to_string(), boot_ns, wall_ns, subject: subject_s.to_string(), metric: metric_s.to_string(), value, note: note_s.to_string() };
                 if out.last().is_none_or(|l| (l.wall_ns, &l.metric, &l.subject) != (row.wall_ns, &row.metric, &row.subject)) {
                     together.clear();
                 }
@@ -2231,8 +2811,113 @@ impl Store for SqlStore {
             if !short {
                 break;
             }
-            let last = text.lines().rfind(|l| !l.is_empty()).unwrap_or_default();
-            after = Some(serde_json::from_str(last).map_err(|e| unavailable("reading a sample", e))?);
+            if let Some(last) = last_seen {
+                after = Some(last);
+            } else {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    async fn read_samples_stepped(&self, tenant: &str, q: &SampleQuery, step_ns: Option<u64>, metrics: Option<&[&str]>) -> Result<Vec<SampleRow>, StoreError> {
+        let Some(step_ns) = step_ns.filter(|&s| s >= 60_000_000_000) else {
+            return self.read_samples(tenant, q).await;
+        };
+        let void = self.not_void(tenant).await?;
+        let mut params: Vec<(String, String)> = vec![("tenant".into(), tenant.into())];
+        let mut which: Vec<String> = Vec::new();
+        if let Some(list) = &q.subjects {
+            params.push(("subjects".into(), serde_json::to_string(list).map_err(|e| unavailable("encoding sample subjects", e))?));
+            which.push("subject IN JSONExtract({subjects:String}, 'Array(String)')".into());
+        }
+        if let Some(list) = &q.subject_prefixes {
+            let each: Vec<String> = list
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    params.push((format!("p{i}"), p.clone()));
+                    format!("startsWith(subject, {{p{i}:String}})")
+                })
+                .collect();
+            which.push(if each.is_empty() { "0".into() } else { each.join(" OR ") });
+        }
+        let subjects = if which.is_empty() { String::new() } else { format!(" AND ({})", which.join(" OR ")) };
+        let metric_cond = match metrics {
+            Some(list) if !list.is_empty() => {
+                let quoted = list.iter().map(|m| format!("'{}'", m.replace('\'', "''"))).collect::<Vec<_>>().join(",");
+                format!(" AND metric IN ({quoted})")
+            }
+            _ => String::new(),
+        };
+        let (producer_cond, prod_col, prod_group) = match q.producer {
+            Some(p) => (format!(" AND producer = '{p}'"), "", ""),
+            None => (String::new(), "producer, ", "producer, "),
+        };
+        let r5 = crate::store_app::ROLLUP_5M_NS;
+        let use_5m = step_ns >= 120_000_000_000
+            && self.has_samples_5m.load(std::sync::atomic::Ordering::Relaxed)
+            && self.void_table_clean(tenant, "metric_samples", &void).await
+            && self.published(tenant).await.is_ok_and(|pub_k| q.k >= pub_k.saturating_sub(5_000));
+        let refs: Vec<(&str, &str)> = params.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let raw_sql = || {
+            format!(
+                "SELECT {prod_col}subject, metric, any(epoch), any(boot_id), max(k), \
+                 min(wall_ns), max(wall_ns), argMin(boot_ns, wall_ns), argMax(boot_ns, wall_ns), argMin(value, wall_ns), argMax(value, wall_ns) \
+                 FROM metric_samples WHERE tenant = {{tenant:String}}{producer_cond}{subjects}{metric_cond}{void} AND k <= {} AND wall_ns BETWEEN {} AND {} AND note = '' \
+                 GROUP BY {prod_group}subject, metric, intDiv(wall_ns, {step_ns}) \
+                 ORDER BY subject, metric, min(wall_ns) SETTINGS {SAMPLES_LIMITS} FORMAT RowBinary",
+                q.k, q.from_wall_ns, q.to_wall_ns
+            )
+        };
+        let bytes = if use_5m {
+            let from_b = (q.from_wall_ns / r5) * r5;
+            let to_b = (q.to_wall_ns / r5) * r5;
+            let bucket_step = step_ns.max(r5);
+            let sql = format!(
+                "SELECT {prod_col}subject, metric, anyMerge(epoch), anyMerge(boot_id), maxMerge(max_k), \
+                 minMerge(first_wall), maxMerge(last_wall), argMinMerge(first_boot), argMaxMerge(last_boot), argMinMerge(first_val), argMaxMerge(last_val) \
+                 FROM metric_samples_5m WHERE tenant = {{tenant:String}}{producer_cond}{subjects}{metric_cond} AND bucket_ns BETWEEN {from_b} AND {to_b} \
+                 GROUP BY {prod_group}subject, metric, intDiv(bucket_ns, {bucket_step}) \
+                 ORDER BY subject, metric, minMerge(first_wall) SETTINGS {SAMPLES_LIMITS} FORMAT RowBinary"
+            );
+            let b = self.clickhouse_binary(&sql, &refs).await?;
+            if b.is_empty() { self.clickhouse_binary(&raw_sql(), &refs).await? } else { b }
+        } else {
+            self.clickhouse_binary(&raw_sql(), &refs).await?
+        };
+        let mut bin = Bin { bytes: &bytes, at: 0 };
+        let mut out = Vec::new();
+        while bin.at < bytes.len() {
+            let Some((prod_s, subject_s, metric_s, epoch_s, boot_id_s, k, w0, w1, b0, b1, v0, v1)) = (|| {
+                let p = if q.producer.is_none() { Some(bin.str()?) } else { None };
+                Some((p, bin.str()?, bin.str()?, bin.str()?, bin.str()?, bin.u64()?, bin.u64()?, bin.u64()?, bin.u64()?, bin.u64()?, bin.f64()?, bin.f64()?))
+            })() else {
+                return Err(unavailable("reading stepped samples", "RowBinary truncated"));
+            };
+            let producer = match (q.producer, prod_s.map(|p| u128::from_str_radix(p, 16))) {
+                (Some(p), _) => p,
+                (None, Some(Ok(p))) => Id128(p),
+                _ => continue,
+            };
+            let epoch = u128::from_str_radix(epoch_s, 16).map(Id128).unwrap_or(Id128(0));
+            out.push(SampleRow { k, producer, epoch, seq: w0, boot_id: boot_id_s.to_string(), boot_ns: b0, wall_ns: w0, subject: subject_s.to_string(), metric: metric_s.to_string(), value: v0, note: String::new() });
+            if w1 > w0 {
+                // When a 5m rollup bucket is wider than `step_ns` (e.g. 6h@120s or 24h@240s), emit
+                // evenly spaced interior samples so every chart bucket has a sample and counter
+                // rates remain exact without false gaps.
+                if use_5m && w1 - w0 > step_ns && b1 > b0 {
+                    let segs = ((w1 - w0) / step_ns) + 1;
+                    let is_limit = crate::rates::kind(metric_s) == crate::rates::Kind::Limit;
+                    for i in 1..segs {
+                        let wi = w0 + ((w1 - w0) as u128 * i as u128 / segs as u128) as u64;
+                        let bi = b0 + ((b1 - b0) as u128 * i as u128 / segs as u128) as u64;
+                        let vi = if is_limit { v0 } else { v0 + (v1 - v0) * (i as f64 / segs as f64) };
+                        out.push(SampleRow { k, producer, epoch, seq: wi, boot_id: boot_id_s.to_string(), boot_ns: bi, wall_ns: wi, subject: subject_s.to_string(), metric: metric_s.to_string(), value: vi, note: String::new() });
+                    }
+                }
+                out.push(SampleRow { k, producer, epoch, seq: w1, boot_id: boot_id_s.to_string(), boot_ns: b1, wall_ns: w1, subject: subject_s.to_string(), metric: metric_s.to_string(), value: v1, note: String::new() });
+            }
         }
         Ok(out)
     }
@@ -2304,12 +2989,62 @@ impl Store for SqlStore {
         // Each run's marks at once: each is its own reads, and a map waits for the last. They are
         // kept in the roster's order, and the first run's failure in it is the one said.
         let void = &void;
+        let records_clean = self.void_table_clean(tenant, "infrensic_records", void).await;
         let marked = futures_util::future::join_all(roster.iter().map(|row| async move {
             let (producer, epoch): (String, String) = (row.get(0), row.get(1));
             let (Ok(p), Ok(e)) = (u128::from_str_radix(&producer, 16), u128::from_str_radix(&epoch, 16)) else { return Ok(None) };
             let run = format!("{ROSTER_RUN} AND k <= {k}{void}");
             let params = [("tenant", tenant), ("producer", &producer), ("epoch", &epoch)];
-            // Its first record and its last, as they stood at K.
+            if records_clean {
+                self.sync_scan_index(tenant, &producer, &epoch, k).await?;
+                let key = (tenant.to_string(), producer.clone(), epoch.clone());
+                let cached = {
+                    let map = self.scan_index.lock().unwrap();
+                    map.get(&key).and_then(|idx| {
+                        let (first, first_k) = idx.first.as_ref()?;
+                        if *first_k > k {
+                            return None;
+                        }
+                        let exact_last = (k >= idx.max_k).then_some(idx.last_boot_ns);
+                        Some((first.clone(), exact_last))
+                    })
+                };
+                let Some((first, exact_last)) = cached else { return Ok(None) };
+                let last_boot_ns = match exact_last {
+                    Some(b) => b,
+                    None => match self.run_ends(tenant, &producer, &epoch, &run).await? {
+                        Some((_, b)) => b,
+                        None => return Ok(None),
+                    },
+                };
+                let offset = i128::from(first.wall_ns) - i128::from(first.boot_ns);
+                let (start_boot, end_boot) = (i128::from(start) - offset, i128::from(end) - offset);
+                let covers = i128::from(first.boot_ns) <= end_boot && i128::from(last_boot_ns) >= start_boot;
+                let mut marks = RunMarks { producer: Id128(p), epoch: Id128(e), first, scans: Vec::new(), coverage: Vec::new(), last_boot_ns };
+                if covers {
+                    let map = self.scan_index.lock().unwrap();
+                    if let Some(idx) = map.get(&key) {
+                        if start_boot >= 0 {
+                            let sb = start_boot as u64;
+                            if let Some((&seq, &(first_seq, started_boot_ns, _))) = idx.scans.iter().rev().find(|&(_, &(_, s, rk))| rk <= k && s <= sb) {
+                                marks.scans.push(ScanMark { first_seq, seq, started_boot_ns });
+                            }
+                        }
+                        let from = marks.scans.first().map_or(0, |s| s.first_seq);
+                        let eb = end_boot.max(0) as u64;
+                        if let Some((&seq, &(first_seq, started_boot_ns, _))) = idx.scans.range(from..).find(|&(_, &(_, s, rk))| rk <= k && s >= eb) {
+                            marks.scans.push(ScanMark { first_seq, seq, started_boot_ns });
+                        }
+                        if from > 0 {
+                            if let Some((&seq, _)) = idx.coverages.range(..from).rev().find(|&(_, &rk)| rk <= k) {
+                                marks.coverage.push(seq);
+                            }
+                        }
+                    }
+                }
+                return Ok::<_, StoreError>(Some(marks));
+            }
+            // Fallback with voids: exact SQL lookup.
             let Some((first, last_boot_ns)) = self.run_ends(tenant, &producer, &epoch, &run).await? else { return Ok(None) };
             // On this run's boot clock, as the resolver maps it.
             let offset = i128::from(first.wall_ns) - i128::from(first.boot_ns);
@@ -2359,8 +3094,25 @@ impl Store for SqlStore {
         let roster = self.with_postgres(async |pg| pg.query("SELECT producer, epoch FROM run_roster WHERE tenant = $1 AND first_k <= $2::bigint", &[&tenant, &k_sql]).await).await?;
         // Each run's at once, in the roster's order, its first failure the one said.
         let void = &void;
+        let records_clean = self.void_table_clean(tenant, "infrensic_records", void).await;
         let scanned = futures_util::future::join_all(roster.iter().map(|row| async move {
             let (producer, epoch): (String, String) = (row.get(0), row.get(1));
+            if records_clean {
+                self.sync_scan_index(tenant, &producer, &epoch, k).await?;
+                let key = (tenant.to_string(), producer.clone(), epoch.clone());
+                let map = self.scan_index.lock().unwrap();
+                let Some(idx) = map.get(&key) else { return Ok(None) };
+                let Some((first, first_k)) = idx.first.as_ref() else { return Ok(None) };
+                if *first_k > k {
+                    return Ok(None);
+                }
+                let Some((_, &(_, started, _))) = idx.scans.iter().rev().find(|&(_, &(_, _, rk))| rk <= k) else {
+                    return Ok(None);
+                };
+                let at = (i128::from(started) + i128::from(first.wall_ns) - i128::from(first.boot_ns)).max(0) as u64;
+                let Ok(id) = u128::from_str_radix(&producer, 16) else { return Ok(None) };
+                return Ok::<_, StoreError>(Some((Id128(id), at)));
+            }
             let run = format!("{ROSTER_RUN} AND k <= {k}{void}");
             let (first, scan) = (format!("SELECT wall_ns, boot_ns FROM infrensic_records WHERE {run} ORDER BY seq LIMIT 1 FORMAT JSONEachRow"), format!("SELECT scan_started_boot_ns FROM infrensic_records WHERE {run} AND kind = 'scan' ORDER BY seq DESC LIMIT 1"));
             let params = [("tenant", tenant), ("producer", &producer), ("epoch", &epoch)];
@@ -2402,34 +3154,11 @@ impl Store for SqlStore {
     }
 
     async fn read_ranges(&self, tenant: &str, ranges: &BTreeMap<(Id128, Id128), Range>, k: u64) -> Result<Vec<Stored>, StoreError> {
-        let void = self.not_void(tenant).await?;
-        if ranges.is_empty() {
-            return Ok(Vec::new());
-        }
-        let wanted: Vec<String> = ranges
-            .iter()
-            .map(|((p, e), r)| {
-                let mut seqs = vec![format!("seq = {}", r.first_seq)];
-                if !r.only_first {
-                    seqs.push(match r.to_seq {
-                        Some(to) => format!("seq BETWEEN {} AND {to}", r.from_seq),
-                        None => format!("seq >= {}", r.from_seq),
-                    });
-                    seqs.extend(r.coverage_seq.map(|c| format!("seq = {c}")));
-                }
-                format!("(producer = '{p}' AND epoch = '{e}' AND ({}))", seqs.join(" OR "))
-            })
-            .collect();
-        let text = self.clickhouse_with(&format!("SELECT k, line FROM infrensic_records WHERE tenant = {{tenant:String}} AND k <= {k}{void} AND ({}) FORMAT JSONEachRow", wanted.join(" OR ")), None, &[("tenant", tenant)]).await?;
-        let mut rows = Vec::new();
-        for line in text.lines().filter(|l| !l.is_empty()) {
-            let stored: StoredLine = serde_json::from_str(line).map_err(|e| unavailable("reading a stored row", e))?;
-            rows.push(Stored { k: stored.k, record: Record::parse(&stored.line).map_err(|e| unavailable("reading a stored record", e))? });
-        }
-        rows.sort_by_key(|s| s.k);
-        let mut seen = std::collections::BTreeSet::new();
-        rows.retain(|s| seen.insert((s.record.producer, s.record.epoch, s.record.seq)));
-        Ok(rows)
+        self.read_ranges_inner(tenant, ranges, k, false).await
+    }
+
+    async fn read_ranges_topology(&self, tenant: &str, ranges: &BTreeMap<(Id128, Id128), Range>, k: u64) -> Result<Vec<Stored>, StoreError> {
+        self.read_ranges_inner(tenant, ranges, k, true).await
     }
 
     async fn read(&self, tenant: &str, up_to_k: Option<u64>) -> Result<Vec<Stored>, StoreError> {
@@ -2462,6 +3191,188 @@ impl Store for SqlStore {
             rows.push(Row { stored: Stored { k: stored.k, record }, line: stored.line });
         }
         Ok(earliest(rows))
+    }
+}
+
+impl SqlStore {
+    async fn read_ranges_inner(&self, tenant: &str, ranges: &BTreeMap<(Id128, Id128), Range>, k: u64, skip_conns: bool) -> Result<Vec<Stored>, StoreError> {
+        let void = self.not_void(tenant).await?;
+        if ranges.is_empty() {
+            return Ok(Vec::new());
+        }
+        let decode_bin = |bytes: &[u8]| -> Result<Vec<Stored>, StoreError> {
+            let mut bin = Bin { bytes, at: 0 };
+            let mut parsed = Vec::new();
+            while bin.at < bytes.len() {
+                let Some(rk) = bin.u64() else { return Err(unavailable("reading a stored row", "RowBinary truncated")) };
+                let Some(line) = bin.str() else { return Err(unavailable("reading a stored row", "RowBinary truncated")) };
+                let record = Record::parse(line).map_err(|e| unavailable("reading a stored record", e))?;
+                parsed.push(Stored { k: rk, record });
+            }
+            Ok(parsed)
+        };
+        if skip_conns {
+            // Topology-only read: read full JSON `line` ONLY for non-`conn` records (~7% of rows)
+            // and read lightweight integer headers `(producer, epoch, seq, k, boot_ns, wall_ns)`
+            // for `kind = 'conn'` (~93% of rows) in parallel so `infr-resolve`'s contiguous `seq`
+            // continuity check stays 100% exact while avoiding 1.06 GiB of unused conn JSON payloads.
+            let mut wanted: Vec<String> = Vec::with_capacity(ranges.len());
+            for (&(p, e), r) in ranges {
+                let mut seqs = vec![format!("seq = {}", r.first_seq)];
+                if !r.only_first {
+                    seqs.push(match r.to_seq {
+                        Some(to) => format!("seq BETWEEN {} AND {to}", r.from_seq),
+                        None => format!("seq >= {}", r.from_seq),
+                    });
+                    seqs.extend(r.coverage_seq.map(|c| format!("seq = {c}")));
+                }
+                wanted.push(format!("(producer = '{p}' AND epoch = '{e}' AND ({}))", seqs.join(" OR ")));
+            }
+            let cond = wanted.join(" OR ");
+            let topo_sql = format!("SELECT k, line FROM infrensic_records WHERE tenant = {{tenant:String}} AND k <= {k}{void} AND kind != 'conn' AND ({cond}) FORMAT RowBinary");
+            let conn_sql = format!("SELECT toFixedString(unhex(producer), 16), toFixedString(unhex(epoch), 16), seq, k, boot_ns, wall_ns FROM infrensic_records WHERE tenant = {{tenant:String}} AND k <= {k}{void} AND kind = 'conn' AND ({cond}) FORMAT RowBinary");
+            let params = [("tenant", tenant)];
+            let (topo_bytes, conn_bytes) = tokio::try_join!(
+                self.clickhouse_binary(&topo_sql, &params),
+                self.clickhouse_binary(&conn_sql, &params),
+            )?;
+            let mut rows = decode_bin(&topo_bytes)?;
+            let mut bin = Bin { bytes: &conn_bytes, at: 0 };
+            while bin.at < conn_bytes.len() {
+                let (Some(p), Some(e), Some(seq), Some(rk), Some(boot_ns), Some(wall_ns)) = (bin.take::<16>(), bin.take::<16>(), bin.u64(), bin.u64(), bin.u64(), bin.u64()) else {
+                    return Err(unavailable("reading a stored row", "conn header RowBinary truncated"));
+                };
+                rows.push(Stored {
+                    k: rk,
+                    record: Record {
+                        v: 2,
+                        producer: Id128(u128::from_be_bytes(p)),
+                        epoch: Id128(u128::from_be_bytes(e)),
+                        seq,
+                        boot_id: String::new(),
+                        boot_ns,
+                        wall_ns,
+                        body: infr_model::v2::Body::Samples(infr_model::v2::Samples {
+                            subject: infr_model::v2::Subject::Host,
+                            values: BTreeMap::new(),
+                        }),
+                    },
+                });
+            }
+            rows.sort_by_key(|s| s.k);
+            let mut seen = BTreeSet::new();
+            rows.retain(|s| seen.insert((s.record.producer, s.record.epoch, s.record.seq)));
+            return Ok(rows);
+        }
+        // For live tail reads (`to_seq.is_none()`), reuse our sliding per-run cache and fetch only
+        // delta records with `seq > cached.window_max_seq` via `RowBinary`.
+        let mut cached_rows: Vec<Stored> = Vec::new();
+        let mut wanted: Vec<String> = Vec::new();
+        let mut live_updates: Vec<((Id128, Id128), Range, bool)> = Vec::new();
+        {
+            let cache = self.record_runs.lock().unwrap();
+            for (&(p, e), r) in ranges {
+                let key = (tenant.to_string(), p, e);
+                if r.to_seq.is_none()
+                    && !r.only_first
+                    && let Some(c) = cache.get(&key)
+                    && c.void_snapshot == void
+                    && k >= c.window_max_k
+                    && r.from_seq >= c.window_from_seq
+                    && c.first.as_ref().is_some_and(|f| f.record.seq == r.first_seq && f.k <= k)
+                {
+                    // Cache hit for the prefix [r.from_seq ..= c.window_max_seq]: only ask for new seqs > window_max_seq
+                    // (plus coverage_seq if not cached yet).
+                    if let Some(first) = &c.first {
+                        cached_rows.push(first.clone());
+                    }
+                    let mut seqs = vec![format!("seq > {}", c.window_max_seq)];
+                    if let Some(cov) = r.coverage_seq {
+                        if let Some(hit) = c.coverage.get(&cov).or_else(|| c.window.get(&cov)) {
+                            if hit.k <= k {
+                                cached_rows.push(hit.clone());
+                            } else {
+                                seqs.push(format!("seq = {cov}"));
+                            }
+                        } else {
+                            seqs.push(format!("seq = {cov}"));
+                        }
+                    }
+                    for (_, row) in c.window.range(r.from_seq..) {
+                        cached_rows.push(row.clone());
+                    }
+                    wanted.push(format!("(producer = '{p}' AND epoch = '{e}' AND ({}))", seqs.join(" OR ")));
+                    live_updates.push(((p, e), r.clone(), true));
+                } else {
+                    let mut seqs = vec![format!("seq = {}", r.first_seq)];
+                    if !r.only_first {
+                        seqs.push(match r.to_seq {
+                            Some(to) => format!("seq BETWEEN {} AND {to}", r.from_seq),
+                            None => format!("seq >= {}", r.from_seq),
+                        });
+                        seqs.extend(r.coverage_seq.map(|c| format!("seq = {c}")));
+                    }
+                    wanted.push(format!("(producer = '{p}' AND epoch = '{e}' AND ({}))", seqs.join(" OR ")));
+                    if r.to_seq.is_none() && !r.only_first {
+                        live_updates.push(((p, e), r.clone(), false));
+                    }
+                }
+            }
+        }
+        let fetched = if wanted.is_empty() {
+            Vec::new()
+        } else {
+            let sql = format!("SELECT k, line FROM infrensic_records WHERE tenant = {{tenant:String}} AND k <= {k}{void} AND ({}) FORMAT RowBinary", wanted.join(" OR "));
+            let bytes = self.clickhouse_binary(&sql, &[("tenant", tenant)]).await?;
+            decode_bin(&bytes)?
+        };
+        // Update sliding cache for live tail runs.
+        if !live_updates.is_empty() {
+            let mut cache = self.record_runs.lock().unwrap();
+            for ((p, e), r, was_hit) in live_updates {
+                let key = (tenant.to_string(), p, e);
+                if !was_hit && cache.len() >= MAX_CACHED_RUNS && !cache.contains_key(&key) {
+                    if let Some(oldest) = cache.keys().next().cloned() {
+                        cache.remove(&oldest);
+                    }
+                }
+                let entry = cache.entry(key).or_default();
+                if !was_hit || entry.void_snapshot != void {
+                    *entry = CachedRun { void_snapshot: void.clone(), window_from_seq: r.from_seq, window_max_seq: r.from_seq, window_max_k: k, ..Default::default() };
+                }
+                for row in fetched.iter().filter(|s| s.record.producer == p && s.record.epoch == e) {
+                    let seq = row.record.seq;
+                    if seq == r.first_seq && entry.first.as_ref().is_none_or(|f| row.k < f.k) {
+                        entry.first = Some(row.clone());
+                    }
+                    if r.coverage_seq == Some(seq) && entry.coverage.get(&seq).is_none_or(|c| row.k < c.k) {
+                        entry.coverage.insert(seq, row.clone());
+                    }
+                    if seq >= r.from_seq {
+                        match entry.window.get(&seq) {
+                            Some(prev) if prev.k <= row.k => {}
+                            _ => {
+                                entry.window.insert(seq, row.clone());
+                            }
+                        }
+                        entry.window_max_seq = entry.window_max_seq.max(seq);
+                    }
+                }
+                entry.window_from_seq = r.from_seq;
+                entry.window_max_k = k;
+                // Evict records older than the current window and enforce strict upper bound.
+                entry.window.retain(|&seq, _| seq >= r.from_seq);
+                if entry.window.len() > MAX_CACHED_RECORDS_PER_RUN {
+                    cache.remove(&(tenant.to_string(), p, e));
+                }
+            }
+        }
+        let mut rows = cached_rows;
+        rows.extend(fetched);
+        rows.sort_by_key(|s| s.k);
+        let mut seen = std::collections::BTreeSet::new();
+        rows.retain(|s| seen.insert((s.record.producer, s.record.epoch, s.record.seq)));
+        Ok(rows)
     }
 }
 

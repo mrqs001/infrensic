@@ -183,6 +183,12 @@ pub struct PointsRead {
     pub max_points: Option<usize>,
     /// A smaller decoded-byte allowance, when the caller has one.
     pub max_bytes: Option<usize>,
+    /// Optional chart step width in nanoseconds: when >= 60s, SQL stores downsample per step (or
+    /// read from `app_points_5m` when >= 5m) instead of streaming raw scrape rows.
+    pub step_ns: Option<u64>,
+    /// Skip reading histogram `bounds` and `counts` array columns when the caller only evaluates
+    /// scalar values (`rate`, `increase`, `sum`, `avg`, `min`, `max`, `last`).
+    pub skip_buckets: bool,
 }
 
 /// A name a metric may be stored under, and the kind it must be to match under that name: the
@@ -859,6 +865,13 @@ pub trait Store: Send + Sync + 'static {
     /// subject, metric and time.
     fn read_samples(&self, tenant: &str, query: &SampleQuery) -> impl Future<Output = Result<Vec<SampleRow>, StoreError>> + Send;
 
+    /// Downsampled samples for long windows (`step_ns >= 60s`): returns first/last boundary samples
+    /// per `(subject, metric, step)` bucket directly from ClickHouse SQL / 5m rollups, optionally
+    /// restricted to `metrics` (e.g. overview's 4 metrics).
+    fn read_samples_stepped(&self, tenant: &str, query: &SampleQuery, _step_ns: Option<u64>, _metrics: Option<&[&str]>) -> impl Future<Output = Result<Vec<SampleRow>, StoreError>> + Send {
+        self.read_samples(tenant, query)
+    }
+
     /// Of the sequence numbers `first..=last` of an epoch, the ones stored already, each with
     /// the earliest position it was stored at. After a gateway stopped between storing a batch
     /// and noting it, they are there and noted nowhere.
@@ -905,6 +918,12 @@ pub trait Store: Send + Sync + 'static {
 
     /// The records of these ranges stored up to K, each once, at its earliest position.
     fn read_ranges(&self, tenant: &str, ranges: &BTreeMap<(Id128, Id128), Range>, k: u64) -> impl Future<Output = Result<Vec<Stored>, StoreError>> + Send;
+
+    /// Like `read_ranges`, omitting `kind = 'conn'` records (~93% of rows) for topology-only
+    /// callers (`tie_these`, `metrics`, `overview`, `ports`) that never read connection edges.
+    fn read_ranges_topology(&self, tenant: &str, ranges: &BTreeMap<(Id128, Id128), Range>, k: u64) -> impl Future<Output = Result<Vec<Stored>, StoreError>> + Send {
+        self.read_ranges(tenant, ranges, k)
+    }
 
     /// The tenant's rows up to position `up_to_k`, or all of them: each producer, epoch and
     /// sequence number once, at its earliest position, in order of position.

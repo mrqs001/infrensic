@@ -57,6 +57,10 @@ pub(crate) struct Api<S> {
     enrichers: Arc<crate::enrich::Enrichers>,
     /// Maps built for ties, by moment, K and the cluster asked with; at most `TIE_MAPS`, for `KEPT_FOR`.
     tie_maps: Kept<(u64, u64, String), MapCell>,
+    /// Coalesced resolved maps for `/v1/graph`, `/v1/producers`, `/v1/metrics`, `/v1/workload`, etc.;
+    /// at most `ANSWER_CACHE`, for `KEPT_FOR`. Prevents N concurrent dashboard/explore calls at the
+    /// same `(at, k)` from scanning `infrensic_records` and running `graph_in` N times.
+    answers: Kept<(u64, u64, u64, String), AnswerCell>,
     /// Sources tied over a span, by the span, K, the cluster asked with and every sender's scope;
     /// at most `TIED_SPANS`, for `KEPT_FOR`.
     tied: Kept<String, TiedCell>,
@@ -125,7 +129,7 @@ pub fn router_with<S: Store + Registry>(store: Arc<S>, tenant: String, token: St
         .merge(crate::api_generate::routes::<S>())
         .merge(crate::map_places::routes::<S>())
         .merge(crate::api_service::routes::<S>())
-        .with_state(Arc::new(Api { store, tenant, token, schemas: setup.schemas, enrichers: setup.enrichers, tie_maps: Default::default(), tied: Default::default(), placements: Default::default(), points: Default::default(), runs: Default::default() }))
+        .with_state(Arc::new(Api { store, tenant, token, schemas: setup.schemas, enrichers: setup.enrichers, tie_maps: Default::default(), answers: Default::default(), tied: Default::default(), placements: Default::default(), points: Default::default(), runs: Default::default() }))
 }
 
 /// The enrichers: geo's database and its credit, or null without one, and the user agent
@@ -359,11 +363,21 @@ impl Of {
     }
 }
 
-/// One answer, and the records it was made from.
+/// Compact per-producer metadata extracted from `records` during map resolution so the raw
+/// `records` buffer can be dropped immediately instead of kept in memory.
+#[derive(Clone, Default)]
+struct ProducerFacts {
+    last_scan: Option<u64>,
+    last_heartbeat: Option<u64>,
+    who: Option<infr_model::v2::ProducerInfo>,
+}
+
+/// One answer, and the compact summary of the records it was made from.
 pub(crate) struct Answer {
     pub(crate) at: u64,
     pub(crate) k: u64,
-    records: Vec<Stored>,
+    record_count: usize,
+    producer_facts: BTreeMap<Id128, ProducerFacts>,
     pub(crate) graph: Graph,
     pub(crate) read_ms: u64,
 }
@@ -371,9 +385,12 @@ pub(crate) struct Answer {
 impl Answer {
     /// How many records it was made from.
     pub(crate) fn made_from(&self) -> usize {
-        self.records.len()
+        self.record_count
     }
 }
+
+const ANSWER_CACHE: usize = 16;
+type AnswerCell = std::sync::Arc<tokio::sync::OnceCell<std::sync::Arc<Answer>>>;
 
 /// The K a question is answered by: the one asked for, or the end of the published log, and never past that end.
 pub(crate) async fn k_for<S: Store>(api: &Api<S>, asked: Option<u64>) -> Result<u64, Early> {
@@ -412,17 +429,12 @@ struct Read {
     read_ms: u64,
 }
 
-async fn read_for<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules) -> Result<Read, Early> {
-    read_for_host(api, at, k, rules, None).await
-}
-
-/// The same, of one host's runs alone when `only` names it: all a workload named by that host needs.
-async fn read_for_host<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, only: Option<Id128>) -> Result<Read, Early> {
-    read_among(api, at, k, rules, only.map(|p| BTreeSet::from([p])).as_ref()).await
-}
-
 /// The same, of these hosts' runs alone when given: a project's hosts, for what is on them alone.
 async fn read_among<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, among: Option<&BTreeSet<Id128>>) -> Result<Read, Early> {
+    read_among_inner(api, at, k, rules, among, false).await
+}
+
+async fn read_among_inner<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, among: Option<&BTreeSet<Id128>>, topology_only: bool) -> Result<Read, Early> {
     let began = Instant::now();
     let at = time_of_when(api, at, k, rules, None).await?;
     let marks = api.store.marks(&api.tenant, k, at, rules).await.map_err(not_now_early)?;
@@ -430,7 +442,11 @@ async fn read_among<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, amo
     if let Some(hosts) = among {
         ranges.retain(|(p, _), _| hosts.contains(p));
     }
-    let records = api.store.read_ranges(&api.tenant, &ranges, k).await.map_err(not_now_early)?;
+    let records = if topology_only {
+        api.store.read_ranges_topology(&api.tenant, &ranges, k).await.map_err(not_now_early)?
+    } else {
+        api.store.read_ranges(&api.tenant, &ranges, k).await.map_err(not_now_early)?
+    };
     Ok(Read { at, records, ranges, read_ms: began.elapsed().as_millis() as u64 })
 }
 
@@ -466,22 +482,63 @@ async fn newest_of<S: Store>(api: &Api<S>, scans: &BTreeMap<Id128, u64>, k: u64,
     Ok(newest.and_then(|newest| scans.iter().filter(|(_, t)| newest - **t <= rules.silence_ns).map(ready).min()))
 }
 
-pub(crate) async fn answer<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, associations: Vec<Association>) -> Result<Answer, Early> {
+pub(crate) async fn answer<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, associations: Vec<Association>) -> Result<Arc<Answer>, Early> {
     answer_among(api, at, k, rules, associations, None).await
 }
 
-/// The same, from these hosts' runs alone when given.
-async fn answer_among<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, associations: Vec<Association>, among: Option<&BTreeSet<Id128>>) -> Result<Answer, Early> {
-    let Read { at, records, ranges, read_ms } = read_among(api, at, k, rules, among).await?;
-    // All of it is computation over the records: it is kept off the threads that take batches and renewals.
-    let rules = rules.clone();
-    let work = tokio::task::spawn_blocking(move || {
-        // With the ranges the store fetched for: never placed again from what was fetched.
-        let graph = graph_in(&Evidence { records: &records, associations: &associations }, &ranges, at, k, &rules);
-        (records, graph)
-    });
-    let (records, graph) = work.await.map_err(|_| early(refuse(StatusCode::INTERNAL_SERVER_ERROR, "the resolver failed on this question")))?;
-    Ok(Answer { at, k, records, graph, read_ms })
+/// The same, from these hosts' runs alone when given. Coalesced and cached for `KEPT_FOR` by
+/// `(resolved_at, k, lookback_ns, associations, among)` so concurrent dashboard and explore
+/// requests at one `(V, K)` share a single store scan and resolver pass.
+async fn answer_among<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, associations: Vec<Association>, among: Option<&BTreeSet<Id128>>) -> Result<Arc<Answer>, Early> {
+    answer_among_inner(api, at, k, rules, associations, among, false).await
+}
+
+/// Topology-only variant of `answer_among` (omits `kind = 'conn'` records and uses `lookback_ns = 0`):
+/// used by `/v1/metrics` and `/v1/metrics/overview` which only need workloads and hosts, never edges.
+async fn answer_topology<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, associations: Vec<Association>, among: Option<&BTreeSet<Id128>>) -> Result<Arc<Answer>, Early> {
+    let topo_rules = Rules { lookback_ns: 0, ..rules.clone() };
+    answer_among_inner(api, at, k, &topo_rules, associations, among, true).await
+}
+
+async fn answer_among_inner<S: Store>(api: &Api<S>, at: When, k: u64, rules: &Rules, associations: Vec<Association>, among: Option<&BTreeSet<Id128>>, topology_only: bool) -> Result<Arc<Answer>, Early> {
+    let resolved_at = time_of_when(api, at, k, rules, None).await?;
+    let key = (resolved_at, k, rules.lookback_ns, format!("{topology_only}|{associations:?}|{among:?}"));
+    let cell = kept_cell(&api.answers, key, ANSWER_CACHE);
+    cell.get_or_try_init(|| async {
+        let Read { at, records, ranges, read_ms } = read_among_inner(api, When::At(resolved_at), k, rules, among, topology_only).await?;
+        // All of it is computation over the records: it is kept off the threads that take batches and renewals.
+        let rules = rules.clone();
+        let work = tokio::task::spawn_blocking(move || {
+            // With the ranges the store fetched for: never placed again from what was fetched.
+            let graph = graph_in(&Evidence { records: &records, associations: &associations }, &ranges, at, k, &rules);
+            let record_count = records.len();
+            let t = time_of(&records);
+            let mut producer_facts: BTreeMap<Id128, ProducerFacts> = BTreeMap::new();
+            let mut who_when: BTreeMap<Id128, u64> = BTreeMap::new();
+            for s in &records {
+                let r = &s.record;
+                let entry = producer_facts.entry(r.producer).or_default();
+                match &r.body {
+                    Body::Scan(scan) if t(r, scan.started_boot_ns) <= at => {
+                        entry.last_scan = entry.last_scan.max(Some(t(r, scan.started_boot_ns)));
+                    }
+                    Body::Heartbeat(_) if t(r, r.boot_ns) <= at => {
+                        entry.last_heartbeat = entry.last_heartbeat.max(Some(t(r, r.boot_ns)));
+                    }
+                    Body::Producer(info) if t(r, r.boot_ns) <= at && who_when.get(&r.producer).is_none_or(|&w| t(r, r.boot_ns) > w) => {
+                        who_when.insert(r.producer, t(r, r.boot_ns));
+                        entry.who = Some(info.clone());
+                    }
+                    _ => {}
+                }
+            }
+            (record_count, producer_facts, graph)
+        });
+        let (record_count, producer_facts, graph) = work.await.map_err(|_| early(refuse(StatusCode::INTERNAL_SERVER_ERROR, "the resolver failed on this question")))?;
+        Ok(Arc::new(Answer { at, k, record_count, producer_facts, graph, read_ms }))
+    })
+    .await
+    .cloned()
 }
 
 macro_rules! check {
@@ -553,7 +610,7 @@ async fn graph_at<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: 
         None => when_of(asked.at),
     };
     let a = or_answer!(answer(&api, at, k, &rules, associations).await);
-    let mut out = json!({ "at": a.at, "k": a.k, "k_asked": asked.k, "records": a.records.len(), "read_ms": a.read_ms, "took_ms": began.elapsed().as_millis() as u64 });
+    let mut out = json!({ "at": a.at, "k": a.k, "k_asked": asked.k, "records": a.made_from(), "read_ms": a.read_ms, "took_ms": began.elapsed().as_millis() as u64 });
     match &asking {
         // Of a project: each part's state at V, its part workloads and their edges, and the
         // workloads at those edges' other ends.
@@ -625,33 +682,23 @@ async fn producers<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers:
         Err(response) if !matches!(at, When::At(_)) && response.status() == StatusCode::NOT_FOUND => return none_yet(Value::Null),
         Err(response) => return *response,
     };
-    let t = time_of(&a.records);
     let mut facts: BTreeMap<Id128, Value> = BTreeMap::new();
     for view in a.graph.producers.iter().filter(|v| listed(&v.producer)) {
-        let mine = a.records.iter().map(|s| &s.record).filter(|r| r.producer == view.producer);
-        let (mut last_scan, mut last_heartbeat, mut who): (Option<u64>, Option<u64>, Option<(u64, &infr_model::v2::ProducerInfo)>) = (None, None, None);
-        for r in mine {
-            match &r.body {
-                Body::Scan(scan) if t(r, scan.started_boot_ns) <= a.at => last_scan = last_scan.max(Some(t(r, scan.started_boot_ns))),
-                Body::Heartbeat(_) if t(r, r.boot_ns) <= a.at => last_heartbeat = last_heartbeat.max(Some(t(r, r.boot_ns))),
-                // The word for who the host is of the latest run begun by V.
-                Body::Producer(info) if t(r, r.boot_ns) <= a.at && who.is_none_or(|(when, _)| t(r, r.boot_ns) > when) => who = Some((t(r, r.boot_ns), info)),
-                _ => {}
-            }
-        }
+        let f = a.producer_facts.get(&view.producer);
+        let who = f.and_then(|x| x.who.as_ref());
         facts.insert(
             view.producer,
             json!({
                 "producer": view.producer.to_string(),
-                "hostname": who.map(|(_, i)| i.hostname.clone()),
-                "agent_version": who.map(|(_, i)| i.agent_version.clone()),
-                "kernel": who.map(|(_, i)| i.kernel.clone()),
+                "hostname": who.map(|i| i.hostname.clone()),
+                "agent_version": who.map(|i| i.agent_version.clone()),
+                "kernel": who.map(|i| i.kernel.clone()),
                 "coverage": view.coverage,
                 "capabilities": view.capabilities,
                 "pending": view.pending,
                 "lost": view.lost,
-                "last_scan": last_scan,
-                "last_heartbeat": last_heartbeat,
+                "last_scan": f.and_then(|x| x.last_scan),
+                "last_heartbeat": f.and_then(|x| x.last_heartbeat),
                 "records": true,
                 "enrolled": enrolled.contains(&view.producer),
             }),
@@ -733,8 +780,8 @@ async fn diff<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: Head
     };
     let of = or_answer!(Of::read(&api, &asked).await);
     let k = or_answer!(k_for(&api, asked.k).await);
-    let before = of.cut(or_answer!(answer(&api, When::At(from), k, &asked.rules, of.associations(&asked)).await).graph);
-    let after = of.cut(or_answer!(answer(&api, When::At(to), k, &asked.rules, of.associations(&asked)).await).graph);
+    let before = of.cut(or_answer!(answer(&api, When::At(from), k, &asked.rules, of.associations(&asked)).await).graph.clone());
+    let after = of.cut(or_answer!(answer(&api, When::At(to), k, &asked.rules, of.associations(&asked)).await).graph.clone());
     let (was, is): (BTreeSet<&WorkloadKey>, BTreeSet<&WorkloadKey>) = (before.workloads.iter().map(|w| &w.key).collect(), after.workloads.iter().map(|w| &w.key).collect());
     let old = edges_by_identity(&before.edges);
     let new = edges_by_identity(&after.edges);
@@ -796,7 +843,7 @@ async fn records<S: Store>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, Q
 
 // ---- Metrics: what a workload and its hosts used, over a window that ends at V. ----
 
-const MAX_WINDOW_NS: u64 = 24 * 3_600 * 1_000_000_000;
+const MAX_WINDOW_NS: u64 = 30 * 24 * 3_600 * 1_000_000_000;
 const MAX_SUBJECTS: usize = 64;
 const MAX_ROWS: usize = 2_000_000;
 const POINTS: usize = 360;
@@ -944,17 +991,23 @@ struct Grid {
     n: usize,
     interval: u64,
     end: u64,
+    sample_step: Option<u64>,
 }
 
 impl Grid {
     /// As `/v1/metrics` cuts its window: buckets of the sampling interval, at most `POINTS` of them.
     fn of_interval(from: u64, to: u64, interval: u64) -> Grid {
         let (width, n) = crate::rates::buckets(from, to, interval, POINTS);
-        Grid { from, width, n, interval, end: to }
+        Grid { from, width, n, interval, end: to, sample_step: None }
+    }
+
+    fn with_sample_step(mut self, step: Option<u64>) -> Grid {
+        self.sample_step = step;
+        self
     }
 
     fn series(&self, metric: &str, rows: &[&crate::store::SampleRow]) -> crate::rates::Series {
-        crate::rates::series_on(metric, rows, self.from, self.width, self.n, self.interval, self.end)
+        crate::rates::series_on_stepped(metric, rows, self.from, self.width, self.n, self.interval, self.end, self.sample_step)
     }
 }
 
@@ -1153,9 +1206,9 @@ fn chart_json(c: &Chart, charted: &Charted) -> Value {
     }
 }
 
-/// A host's own charts: its series and busy CPU, its disks, interfaces and mounts, and what its
-/// agent could not read. The workload route's host part and the host route are this.
-fn host_part(producer: Id128, by: &BySubject, grid: &Grid, off: bool, tick: Option<&infr_model::v2::Tick>) -> serde_json::Map<String, Value> {
+/// A host's own charts: its series and busy CPU, optionally its disks, interfaces and mounts,
+/// and what its agent could not read. The workload route's host part and the host route are this.
+fn host_part(producer: Id128, by: &BySubject, grid: &Grid, off: bool, tick: Option<&infr_model::v2::Tick>, include_devices: bool) -> serde_json::Map<String, Value> {
     let host_rows = by.get(&(producer, "\"host\"")).cloned().unwrap_or_default();
     let (mut series, waiting, _) = subject_series(&host_rows, &HOST_METRICS, grid);
     // The CPU that was busy: every mode but idle and waiting for I/O.
@@ -1174,18 +1227,20 @@ fn host_part(producer: Id128, by: &BySubject, grid: &Grid, off: bool, tick: Opti
         series.push(("cpu_busy_cores", points));
     }
     let mut devices = Vec::new();
-    for ((_, subject), these) in by.range((producer, "")..).take_while(|((p, _), _)| *p == producer) {
-        let names: &Names = if subject.starts_with(DEVICES[0]) {
-            &DISK_METRICS
-        } else if subject.starts_with(DEVICES[1]) {
-            &INTERFACE_METRICS
-        } else if subject.starts_with(DEVICES[2]) {
-            &MOUNT_METRICS
-        } else {
-            continue;
-        };
-        let (series, _, _) = subject_series(these, names, grid);
-        devices.push(json!({ "subject": subject, "series": named_json(&series) }));
+    if include_devices {
+        for ((_, subject), these) in by.range((producer, "")..).take_while(|((p, _), _)| *p == producer) {
+            let names: &Names = if subject.starts_with(DEVICES[0]) {
+                &DISK_METRICS
+            } else if subject.starts_with(DEVICES[1]) {
+                &INTERFACE_METRICS
+            } else if subject.starts_with(DEVICES[2]) {
+                &MOUNT_METRICS
+            } else {
+                continue;
+            };
+            let (series, _, _) = subject_series(these, names, grid);
+            devices.push(json!({ "subject": subject, "series": named_json(&series) }));
+        }
     }
     let failed = failed_for(tick, "host", "");
     let mut out = serde_json::Map::new();
@@ -1198,38 +1253,81 @@ fn host_part(producer: Id128, by: &BySubject, grid: &Grid, off: bool, tick: Opti
 }
 
 /// One host's samples between two times by K: its ticks, the subjects of these charts, and,
-/// with `own`, the host's own and its devices'.
-fn host_query(producer: Id128, charts: &[&Chart], own: bool, since: u64, to: u64, k: u64, limit: usize) -> crate::store::SampleQuery {
+/// when requested, the host's own series and/or its devices'.
+fn host_query(producer: Id128, charts: &[&Chart], include_host: bool, include_devices: bool, include_cgroup_members: bool, since: u64, to: u64, k: u64, limit: usize) -> crate::store::SampleQuery {
     let mut exact: Vec<String> = vec![String::new()];
     let mut prefixes: Vec<String> = Vec::new();
-    if own {
+    if include_host {
         exact.push("\"host\"".to_string());
+    }
+    if include_devices {
         prefixes.extend(DEVICES.map(str::to_string));
     }
-    exact.extend(charts.iter().flat_map(|c| c.members.iter().map(process_subject)));
+    exact.extend(
+        charts
+            .iter()
+            .filter(|c| include_cgroup_members || matches!(c.select, Select::Process(_)))
+            .flat_map(|c| c.members.iter().map(process_subject)),
+    );
     prefixes.extend(charts.iter().filter_map(|c| if let Select::Cgroup(p) = &c.select { Some(cgroup_prefix(p)) } else { None }));
     crate::store::SampleQuery { producer: Some(producer), subjects: Some(exact), subject_prefixes: Some(prefixes), limit: Some(limit), from_wall_ns: since, to_wall_ns: to, k }
 }
 
-/// At most this many reads of samples run at once; the rest wait their turn. Each may take its
-/// part of the database's memory, and a page asks for every host's at once.
-pub const SAMPLE_READS: usize = 4;
+/// Auto-choose a ClickHouse downsampling step that never exceeds `Grid::of_interval`'s bucket width
+/// (`span / POINTS`), activating once the grid bucket reaches >= 60s (i.e. >= 6h windows).
+fn sample_step_ns(from: u64, to: u64) -> Option<u64> {
+    let step = to.saturating_sub(from) / POINTS as u64;
+    (step >= 60_000_000_000).then_some(step)
+}
+
+/// At most this many reads of samples run at once; the rest wait their turn.
+pub const SAMPLE_READS: usize = 12;
 static SAMPLE_TURNS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(SAMPLE_READS);
 
 /// One read per host, by K, from three intervals before the window so that its first stretch has
 /// a reading before it, to three intervals after it so that its last stretch has the reading
 /// that ends it, and no more than `MAX_ROWS` samples in all. Of what was read after the window,
 /// only what `through_end` keeps is answered.
-async fn read_hosts<S: Store>(api: &Api<S>, hosts: &BTreeSet<Id128>, charts: &[&Chart], own: bool, from: u64, to: u64, k: u64) -> Result<Vec<crate::store::SampleRow>, Early> {
-    let since = from.saturating_sub(3 * DEFAULT_INTERVAL_NS);
+///
+/// Modern cgroup v2 workloads account CPU directly on the cgroup, so `include_cgroup_members` starts
+/// false (skipping dozens of redundant process subjects per pod). If any cgroup chart lacks
+/// `cpu_cores`, callers do a targeted fallback read for just those cgroups' member processes.
+#[allow(clippy::too_many_arguments)]
+async fn read_hosts<S: Store>(api: &Api<S>, hosts: &BTreeSet<Id128>, charts: &[&Chart], include_host: bool, include_devices: bool, from: u64, to: u64, k: u64, step_ns: Option<u64>, metrics: Option<&[&str]>) -> Result<Vec<crate::store::SampleRow>, Early> {
+    let mut rows = read_hosts_raw(api, hosts, charts, include_host, include_devices, false, from, to, k, step_ns, metrics).await?;
+    // Legacy cgroup v1 fallback: if any cgroup chart has no cgroup `cpu_seconds` sample, fetch its member processes.
+    let missing_cpu: Vec<&Chart> = charts
+        .iter()
+        .copied()
+        .filter(|c| {
+            if let Select::Cgroup(path) = &c.select {
+                let prefix = cgroup_prefix(path);
+                !rows.iter().any(|r| r.producer == c.producer && r.subject.starts_with(&prefix) && r.metric == "cpu_seconds")
+            } else {
+                false
+            }
+        })
+        .collect();
+    if !missing_cpu.is_empty() {
+        let missing_hosts: BTreeSet<Id128> = missing_cpu.iter().map(|c| c.producer).collect();
+        let extra = read_hosts_raw(api, &missing_hosts, &missing_cpu, false, false, true, from, to, k, step_ns, metrics).await?;
+        rows.extend(extra);
+    }
+    Ok(rows)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn read_hosts_raw<S: Store>(api: &Api<S>, hosts: &BTreeSet<Id128>, charts: &[&Chart], include_host: bool, include_devices: bool, include_cgroup_members: bool, from: u64, to: u64, k: u64, step_ns: Option<u64>, metrics: Option<&[&str]>) -> Result<Vec<crate::store::SampleRow>, Early> {
+    let pad = step_ns.unwrap_or(3 * DEFAULT_INTERVAL_NS).max(3 * DEFAULT_INTERVAL_NS);
+    let since = from.saturating_sub(pad);
     let until = to.saturating_add(3 * DEFAULT_INTERVAL_NS);
     let mut rows: Vec<crate::store::SampleRow> = Vec::new();
     for producer in hosts {
         let mine: Vec<&Chart> = charts.iter().copied().filter(|c| c.producer == *producer).collect();
-        let query = host_query(*producer, &mine, own, since, until, k, MAX_ROWS + 1 - rows.len());
+        let query = host_query(*producer, &mine, include_host, include_devices, include_cgroup_members, since, until, k, MAX_ROWS + 1 - rows.len());
         let read = {
             let Ok(_turn) = SAMPLE_TURNS.acquire().await else { return Err(early(refuse(StatusCode::SERVICE_UNAVAILABLE, "the server is stopping"))) };
-            match api.store.read_samples(&api.tenant, &query).await {
+            match api.store.read_samples_stepped(&api.tenant, &query, step_ns, metrics).await {
                 Ok(read) => read,
                 // Past the read's own part of the database: a shorter window takes less.
                 Err(StoreError::Unavailable(why)) => match crate::app_logs::limit_passed(&why) {
@@ -1274,13 +1372,13 @@ fn through_end(rows: Vec<crate::store::SampleRow>, to: u64) -> Vec<crate::store:
     rows.into_iter().zip(keep).filter_map(|(r, kept)| kept.then_some(r)).collect()
 }
 
-/// A window: from and to, in nanoseconds since 1970, at most 24 hours long.
+/// A window: from and to, in nanoseconds since 1970, at most 30 days long.
 fn chart_window(q: &Question) -> Result<(u64, u64), Early> {
     let (Some(from), Some(to)) = (number(&q.from, "from")?, number(&q.to, "to")?) else {
         return Err(early(refuse(StatusCode::BAD_REQUEST, "a chart is of a window: give from and to, in nanoseconds since 1970")));
     };
     if to <= from || to - from > MAX_WINDOW_NS {
-        return Err(early(refuse(StatusCode::BAD_REQUEST, "a window ends after it begins and is at most 24 hours long")));
+        return Err(early(refuse(StatusCode::BAD_REQUEST, "a window ends after it begins and is at most 30 days long")));
     }
     Ok((from, to))
 }
@@ -1294,7 +1392,7 @@ fn members_at(q: &Question, from: u64, to: u64) -> Result<u64, Early> {
     }
 }
 
-async fn metrics<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
+pub(crate) async fn metrics<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
     check!(api, headers);
     let q = or_asked!(crate::questions::workload_metrics(&Params::of(raw.as_deref())));
     let asking = or_answer!(asking(&api, &q.scope).await);
@@ -1320,16 +1418,10 @@ async fn metrics<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: H
     let only = key.authority.strip_prefix("host:").and_then(|p| u128::from_str_radix(p, 16).ok()).map(Id128);
     let a = match only {
         Some(producer) => {
-            let Read { at, records, ranges, read_ms } = or_answer!(read_for_host(&api, When::At(v), k, &rules, Some(producer)).await);
-            // With the question's clusters, as the map is made with them: a host in one names its
-            // workloads by the cluster, and a host's key does not find them.
-            let graph = match tokio::task::spawn_blocking(move || graph_in(&Evidence { records: &records, associations: &associations }, &ranges, at, k, &rules)).await {
-                Ok(g) => g,
-                Err(_) => return refuse(StatusCode::INTERNAL_SERVER_ERROR, "the resolver failed on this question"),
-            };
-            Answer { at, k, records: Vec::new(), graph, read_ms }
+            let hosts = BTreeSet::from([producer]);
+            or_answer!(answer_topology(&api, When::At(v), k, &rules, associations, Some(&hosts)).await)
         }
-        None => or_answer!(answer(&api, When::At(v), k, &rules, associations).await),
+        None => or_answer!(answer_topology(&api, When::At(v), k, &rules, associations, None).await),
     };
     let found = a.graph.workloads.iter().find(|w| &w.key == key);
     let hosts = or_answer!(workload.member_hosts(found));
@@ -1343,13 +1435,20 @@ async fn metrics<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: H
     if charts.len() + hosts.len() > MAX_SUBJECTS {
         return refuse(StatusCode::BAD_REQUEST, &format!("{} has {} subjects to chart, more than the {MAX_SUBJECTS} one answer takes", key.name, charts.len() + hosts.len()));
     }
-    let rows = or_answer!(read_hosts(&api, &hosts, &charts.iter().collect::<Vec<_>>(), true, from, to, a.k).await);
+    let include_hosts = q.hosts;
+    let include_devices = q.hosts && q.devices;
+    let step = sample_step_ns(from, to);
+    let rows = or_answer!(read_hosts(&api, &hosts, &charts.iter().collect::<Vec<_>>(), include_hosts, include_devices, from, to, a.k, step, None).await);
     let ticks = latest_ticks(&rows, to);
     let interval = interval_of(&ticks, &hosts);
-    let grid = Grid::of_interval(from, to, interval);
+    let grid = Grid::of_interval(from, to, interval).with_sample_step(step);
     let by = by_subject(&rows);
     let out_charts: Vec<Value> = charts.iter().map(|c| chart_json(c, &chart_series(c, &by, &grid, (&CGROUP_METRICS, &PROCESS_METRICS), metrics_off(&a.graph, c.producer), ticks.get(&c.producer)))).collect();
-    let out_hosts: Vec<Value> = hosts.iter().map(|p| Value::Object(host_part(*p, &by, &grid, metrics_off(&a.graph, *p), ticks.get(p)))).collect();
+    let out_hosts: Vec<Value> = if include_hosts {
+        hosts.iter().map(|p| Value::Object(host_part(*p, &by, &grid, metrics_off(&a.graph, *p), ticks.get(p), include_devices))).collect()
+    } else {
+        Vec::new()
+    };
     let out = with_project(json!({ "at": a.at, "members_at": a.at, "k": a.k, "from": from, "to": to, "interval_ns": interval, "workload": key, "charts": out_charts, "hosts": out_hosts }), &asking);
     Json(crate::unclaimed::with_moment(out, listed.as_ref().map(|l| &l.moment))).into_response()
 }
@@ -1367,10 +1466,11 @@ async fn host_metrics<S: Store + Registry>(State(api): State<Arc<Api<S>>>, heade
         return refuse(StatusCode::BAD_REQUEST, &format!("host {producer} is not one of project {}'s hosts at version {}", a.name, a.version));
     }
     let k = or_answer!(k_for(&api, q.k).await);
-    let rows = or_answer!(read_hosts(&api, &[producer].into(), &[], true, from, to, k).await);
+    let step = sample_step_ns(from, to);
+    let rows = or_answer!(read_hosts(&api, &[producer].into(), &[], true, q.devices, from, to, k, step, None).await);
     let ticks = latest_ticks(&rows, to);
     let interval = interval_of(&ticks, [&producer]);
-    let part = host_part(producer, &by_subject(&rows), &Grid::of_interval(from, to, interval), false, ticks.get(&producer));
+    let part = host_part(producer, &by_subject(&rows), &Grid::of_interval(from, to, interval).with_sample_step(step), false, ticks.get(&producer), q.devices);
     let mut out = serde_json::Map::new();
     out.insert("k".into(), json!(k));
     out.insert("from".into(), json!(from));
@@ -1503,7 +1603,7 @@ async fn overview<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: 
     let v = or_answer!(members_at(&q, from, to));
     let of = or_answer!(Of::read(&api, &asked).await);
     let k = or_answer!(k_for(&api, asked.k).await);
-    let a = or_answer!(answer(&api, When::At(v), k, &asked.rules, of.associations(&asked)).await);
+    let a = or_answer!(answer_topology(&api, When::At(v), k, &asked.rules, of.associations(&asked), None).await);
     // Whose each cgroup is, of every workload of the map: a part's cgroup that another workload
     // shares is shared whatever is asked. Then the workloads asked: all, or the project's.
     let owners = Owners::of(&a.graph);
@@ -1517,12 +1617,14 @@ async fn overview<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: 
     let per: Vec<(&infr_resolve::Workload, Vec<Chart>)> = workloads.into_iter().map(|w| (w, charts_of(w, &owners))).collect();
     let all: Vec<&Chart> = per.iter().flat_map(|(_, charts)| charts).collect();
     let hosts: BTreeSet<Id128> = all.iter().map(|c| c.producer).collect();
-    let rows = or_answer!(read_hosts(&api, &hosts, &all, false, from, to, a.k).await);
+    const OVERVIEW_METRICS: [&str; 5] = ["cpu_seconds", "cpu_limit_cores", "memory_working_set_bytes", "memory_rss_bytes", "tick"];
+    let step_opt = (width >= 60_000_000_000).then_some(width);
+    let rows = or_answer!(read_hosts(&api, &hosts, &all, false, false, from, to, a.k, step_opt, Some(&OVERVIEW_METRICS)).await);
     let ticks = latest_ticks(&rows, to);
     let by = by_subject(&rows);
     let one = |w: &infr_resolve::Workload, charts: &[Chart]| -> Value {
         // On the overview's grid, at the sampling interval of the workload's own hosts.
-        let grid = Grid { from, width, n, interval: interval_of(&ticks, charts.iter().map(|c| &c.producer)), end: to };
+        let grid = Grid { from, width, n, interval: interval_of(&ticks, charts.iter().map(|c| &c.producer)), end: to, sample_step: step_opt };
         let charted: Vec<Charted> = charts.iter().map(|c| chart_series(c, &by, &grid, (&OVERVIEW_CGROUP, &OVERVIEW_PROCESS), metrics_off(&a.graph, c.producer), ticks.get(&c.producer))).collect();
         let memory = |c: &Chart| if matches!(c.select, Select::Process(_)) { "memory_rss_bytes" } else { "memory_working_set_bytes" };
         let parts = |shown: &dyn Fn(&Chart) -> &'static str| charts.iter().zip(&charted).map(|(c, d)| joined(&d.incarnations, shown(c), n)).collect::<Vec<_>>();
@@ -1891,7 +1993,7 @@ mod tests {
 
     fn memory_api() -> Api<crate::store_memory::MemoryStore> {
         let setup = Setup::default();
-        Api { store: Arc::new(crate::store_memory::MemoryStore::default()), tenant: "t".into(), token: "t".into(), schemas: setup.schemas, enrichers: setup.enrichers, tie_maps: Default::default(), tied: Default::default(), placements: Default::default(), points: Default::default(), runs: Default::default() }
+        Api { store: Arc::new(crate::store_memory::MemoryStore::default()), tenant: "t".into(), token: "t".into(), schemas: setup.schemas, enrichers: setup.enrichers, tie_maps: Default::default(), answers: Default::default(), tied: Default::default(), placements: Default::default(), points: Default::default(), runs: Default::default() }
     }
 
     #[tokio::test]
@@ -2213,14 +2315,14 @@ fn sample_bytes(streams: &Samples) -> usize {
 async fn series_samples<S: Store>(api: &Api<S>, read: &crate::store::PointsRead, by_part: bool) -> Result<Arc<Samples>, Early> {
     let load = async || api.store.read_points(&api.tenant, read).await.map_err(not_now_early)?
         .map(Arc::new).map_err(|why| early(refuse(StatusCode::BAD_REQUEST, &why)));
-    // Retention can remove a portion of an old window even at a fixed K. Keep only windows
-    // wholly inside the shortest supported retention. A part label is local to its placement.
-    let days = api.store.app_retention().metrics_days.min(2);
-    let horizon = crate::otlp_http::now_ns().saturating_sub(days * 86_400_000_000_000);
-    if by_part || read.from_ns <= horizon {
+    // Coalesce & cache across concurrent panel queries (including 7d and 30d windows). Bypass only
+    // for per-placement `by_part` queries or windows strictly older than active retention.
+    let retention_days = api.store.app_retention().metrics_days;
+    let horizon = crate::otlp_http::now_ns().saturating_sub(retention_days.saturating_add(1) * 86_400_000_000_000);
+    if by_part || read.from_ns < horizon {
         return load().await;
     }
-    let cell = kept_cell(&api.points, read.clone(), 8);
+    let cell = kept_cell(&api.points, read.clone(), 32);
     let (streams, _) = cell.get_or_try_init(|| async {
         let streams = load().await?;
         let bytes = sample_bytes(&streams);
@@ -2234,7 +2336,7 @@ async fn series_samples<S: Store>(api: &Api<S>, read: &crate::store::PointsRead,
     Ok(streams.clone())
 }
 
-async fn app_series<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
+pub(crate) async fn app_series<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
     use crate::app_metrics::Question;
     check!(api, headers);
     // At most four app questions at once: the rest wait their turn.
@@ -2251,13 +2353,25 @@ async fn app_series<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers
         Some(pattern) => (Vec::new(), Some(pattern.to_string())),
         None => (name_forms(&s.name), None),
     };
+    let span_ns = to.saturating_sub(from);
+    let use_5m_span = span_ns >= 4 * 3_600 * 1_000_000_000;
+    let eff_step_ns = if use_5m_span { step_ns.max(crate::store_app::ROLLUP_5M_NS) } else { step_ns };
+    // Align lookbehind to >= 5m on 30m+ windows so panels with window_s=60 and window_s=300
+    // share the exact same `read_from` and coalesce into a single ClickHouse read.
+    let lookbehind_window = if span_ns >= 30 * 60 * 1_000_000_000 {
+        window_ns.max(eff_step_ns).max(crate::store_app::ROLLUP_5M_NS)
+    } else {
+        window_ns.max(eff_step_ns)
+    };
     // The rollup reads this far before the first step, for each stream's previous point.
-    let read_from = from.saturating_sub(window_ns.max(step_ns)).saturating_sub(LOOKBEHIND_NS);
+    let read_from = from.saturating_sub(lookbehind_window).saturating_sub(LOOKBEHIND_NS);
     // The sources, chosen before anything is read, over all the rollup reads: a source seen only
     // before the first step still answers it.
     let chosen = or_answer!(chosen_sources(&api, &q, asking.as_ref(), s.workload.as_ref(), (read_from, to), k).await);
     let none_chosen = chosen.sources.as_ref().is_some_and(Vec::is_empty);
-    let read = crate::store::PointsRead { names, name_pattern, wheres: s.wheres.clone(), ors: s.ors.clone(), sources: chosen.sources, from_ns: read_from, to_ns: to, k, max_points: None, max_bytes: None };
+    let stepped = (eff_step_ns >= 60_000_000_000).then_some(eff_step_ns);
+    let skip_buckets = !matches!(s.ask, crate::app_metrics::Ask::Quantile(_) | crate::app_metrics::Ask::BucketRate);
+    let read = crate::store::PointsRead { names, name_pattern, wheres: s.wheres.clone(), ors: s.ors.clone(), sources: chosen.sources, from_ns: read_from, to_ns: to, k, max_points: None, max_bytes: None, step_ns: stepped, skip_buckets };
     let by_part = s.by.iter().any(|b| b == "part");
     let mut streams = or_answer!(series_samples(&api, &read, by_part).await);
     // By part: each stream's part, or none, is one of its keys, so groups are made of it.
@@ -2267,12 +2381,20 @@ async fn app_series<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers
         }
     }
     let times_ms: Vec<i64> = (0..steps as u64).map(|i| ((from + i * step_ns) / 1_000_000) as i64).collect();
-    let question = Question { ask: s.ask.clone(), agg: s.agg, by: s.by.clone(), times_ms, step_ms: (step_ns / 1_000_000) as i64, window_ms: (window_ns / 1_000_000) as i64, topk: s.topk, instant: from == to };
+    // When SQL downsampled per step (>= 60s), ensure evaluation window spans at least one step so rate/quantile have both boundaries.
+    let eff_window_ns = if let Some(st) = stepped { window_ns.max(st) } else { window_ns };
+    let question = Question { ask: s.ask.clone(), agg: s.agg, by: s.by.clone(), times_ms, step_ms: (step_ns / 1_000_000) as i64, window_ms: (eff_window_ns / 1_000_000) as i64, topk: s.topk, instant: from == to };
     // A heatmap's cost is counted before any rate is made.
     if let Err(why) = crate::app_metrics::preflight(&streams, &question) {
         return bad(why);
     }
-    let mut answered = crate::app_metrics::answer(&streams, &question);
+    // Offload CPU-intensive rate/quantile interpolation off the async Tokio runtime threads.
+    let streams_for_work = streams.clone();
+    let question_for_work = question.clone();
+    let mut answered = match tokio::task::spawn_blocking(move || crate::app_metrics::answer(&streams_for_work, &question_for_work)).await {
+        Ok(a) => a,
+        Err(_) => return refuse(StatusCode::INTERNAL_SERVER_ERROR, "the metrics evaluator failed on this question"),
+    };
     // A part with no source because none could be tied over the window says so, where it is not covered.
     if let (Some(a), Some(placement)) = (asking.as_ref(), chosen.placement.as_ref())
         && none_chosen
@@ -2298,7 +2420,7 @@ async fn app_series<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers
 /// The map and the listening sockets at one time, from one read, with the same associations: a
 /// tie must see the pods and the sockets of one moment.
 async fn graph_and_listeners<S: Store>(api: &Api<S>, at: u64, k: u64, rules: &Rules, associations: Vec<Association>) -> Result<(Graph, infr_resolve::Listening), Early> {
-    let Read { at, records, ranges, .. } = read_for(api, When::At(at), k, rules).await?;
+    let Read { at, records, ranges, .. } = read_among_inner(api, When::At(at), k, rules, None, true).await?;
     let rules = rules.clone();
     let work = tokio::task::spawn_blocking(move || {
         let evidence = Evidence { records: &records, associations: &associations };
@@ -2420,16 +2542,12 @@ where
     let mut moved = 0;
     loop {
         let (key, read_with) = read().await?;
-        // Even if retention is shortened while this cell is kept, every signal in a
-        // reusable window must still be readable at the end of its lifetime.
+        // Include active retention days in the cache key so shortened retention applies immediately
+        // while still coalescing and caching 7d and 30d windows across all dashboard panels.
         let retention = api.store.app_retention();
-        let days = retention.logs_days.min(retention.metrics_days).min(retention.spans_days).min(2);
-        let last = crate::otlp_http::now_ns().saturating_add(KEPT_FOR.as_nanos() as u64);
-        let cell = if from > last.saturating_sub(days * 86_400_000_000_000) {
-            kept_cell(kept, key.clone(), most)
-        } else {
-            Default::default()
-        };
+        let cache_key = format!("{}:{}:{}\0{key}", retention.metrics_days, retention.logs_days, retention.spans_days);
+        let _ = from;
+        let cell = kept_cell(kept, cache_key, most);
         let mut made_now = false;
         let made = cell
             .get_or_try_init(|| {
@@ -2612,7 +2730,7 @@ async fn tie_these<S: Store + Registry>(api: &Api<S>, sources: &[SourceSeen], fr
     if at_ends {
         moments = [from, to].into_iter().collect();
     }
-    let rules = Rules::default();
+    let rules = Rules { lookback_ns: 0, ..Rules::default() };
     let mut maps = BTreeMap::new();
     let scope_key = format!("{associations:?}");
     // Every map at once: each is read and built on its own, and the sources wait for the last.
@@ -2971,7 +3089,7 @@ pub(crate) async fn part_untied<S: Store + Registry>(api: &Api<S>, a: &Asking, p
         Ok(Scope::Cluster(c)) => a.project.clusters.iter().filter(|x| x.name == c).flat_map(|x| x.producers.iter().copied()).collect::<BTreeSet<_>>().into_iter().collect(),
         _ => Vec::new(),
     };
-    let rules = Rules::default();
+    let rules = Rules { lookback_ns: 0, ..Rules::default() };
     let marks = api.store.marks(&api.tenant, k, window.1, &rules).await.map_err(not_now_early)?;
     let mut said = Vec::new();
     for host in hosts {
@@ -3148,7 +3266,7 @@ fn available_from<S: Store>(api: &Api<S>, stream: crate::store::Stream) -> u64 {
     api.store.app_retention().horizon_ns(stream, crate::otlp_http::now_ns())
 }
 
-async fn app_logs<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
+pub(crate) async fn app_logs<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
     use crate::app_logs::{After, LogsRead};
     check!(api, headers);
     let q = pairs(&raw);
@@ -3193,7 +3311,7 @@ async fn app_logs<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: 
     Json(crate::unclaimed::with_moment(out, f.moment.as_ref())).into_response()
 }
 
-async fn app_log_stats<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
+pub(crate) async fn app_log_stats<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
     use crate::app_logs::StatsRead;
     check!(api, headers);
     let q = pairs(&raw);
@@ -3224,7 +3342,7 @@ async fn app_log_values<S: Store + Registry>(State(api): State<Arc<Api<S>>>, hea
     Json(crate::unclaimed::with_moment(out, f.moment.as_ref())).into_response()
 }
 
-async fn app_traces<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
+pub(crate) async fn app_traces<S: Store + Registry>(State(api): State<Arc<Api<S>>>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
     use crate::app_logs::TracesRead;
     check!(api, headers);
     let q = pairs(&raw);
@@ -3265,7 +3383,7 @@ fn sources_of_spans(spans: &[crate::app_logs::SpanLine], senders: &[SenderRow]) 
     by.into_values().collect()
 }
 
-async fn app_trace<S: Store + Registry>(State(api): State<Arc<Api<S>>>, axum::extract::Path(trace_id): axum::extract::Path<String>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
+pub(crate) async fn app_trace<S: Store + Registry>(State(api): State<Arc<Api<S>>>, axum::extract::Path(trace_id): axum::extract::Path<String>, headers: HeaderMap, RawQuery(raw): RawQuery) -> Response {
     check!(api, headers);
     let q = pairs(&raw);
     let mut asked = Params::of(raw.as_deref());

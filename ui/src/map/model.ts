@@ -263,8 +263,16 @@ export function idleGroups(model: Model): Set<string> {
  */
 export function foldedOf(model: Model, kept: { places: ReadonlySet<string>; folded: ReadonlySet<string> }, matches: ReadonlySet<string> = new Set()): Set<string> {
   const idle = idleGroups(model);
+  const hasAppGroups = [...model.groups.values()].some((g) => g.leaf && !g.id.endsWith("|systemd"));
+  const systemdCount = new Map<string, number>();
+  for (const b of model.boxes.values()) {
+    if (b.group.endsWith("|systemd")) systemdCount.set(b.group, (systemdCount.get(b.group) ?? 0) + 1);
+  }
   const out = new Set<string>();
-  for (const g of model.groups.keys()) if (kept.folded.has(g) || (!kept.places.has(g) && idle.has(g))) out.add(g);
+  for (const g of model.groups.keys()) {
+    const noisySystemd = hasAppGroups && g.endsWith("|systemd") && (systemdCount.get(g) ?? 0) > 10;
+    if (kept.folded.has(g) || (!kept.places.has(g) && (idle.has(g) || noisySystemd))) out.add(g);
+  }
   for (const m of matches) for (const a of ancestors(model, m)) out.delete(a);
   return out;
 }

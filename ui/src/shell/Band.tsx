@@ -17,7 +17,7 @@ import { moveV, setK, stepV, zoomIn, zoomOut, zoomTo, follow, type Frame } from 
 import { clock, fromInput, showTime, tickLabel, timeTicks, toInput } from "../time";
 import type { HostMetricsAnswer } from "../types";
 
-const HEIGHT = 64;
+const HEIGHT = 48;
 
 interface Busy {
   /** The total over the hosts that reported, per bucket; null where none did. */
@@ -214,13 +214,13 @@ export function Band({ frame, answers: given, answersOf = null, problem, end, sh
         </svg>
         <div className="band-axis" aria-hidden="true">
           {ticks
-            .filter((t) => Math.abs(x(t) - x(v)) > 70)
+            .filter((t) => Math.abs(x(t) - x(v)) > 96)
             .map((t) => (
-            <span key={String(t)} className={x(t) > width - 24 ? "at-end" : x(t) < 24 ? "at-start" : undefined} style={{ left: `${x(t)}px` }}>
+            <span key={String(t)} className={x(t) > width - 28 ? "at-end" : x(t) < 28 ? "at-start" : undefined} style={{ left: `${x(t)}px` }}>
               {tickLabel(t, ticks)}
             </span>
             ))}
-          <span className={`band-v-label${x(v) > width - 80 ? " at-end" : ""}`} style={{ left: `${x(v)}px` }}>
+          <span className={`band-v-label${x(v) > width - 92 ? " at-end" : ""}`} style={{ left: `${x(v)}px` }}>
             V {clock(v)}
           </span>
         </div>

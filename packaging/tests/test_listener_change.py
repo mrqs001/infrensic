@@ -32,7 +32,7 @@ class ListenerChangeTests(unittest.TestCase):
         self.old = dict(build=pin, owner="owner", owner_uid=1000, home=str(root), otlp_listen="127.0.0.1:4318",
                         otlp_name="localhost", gateway_listen="127.0.0.1:7443", gateway_name="localhost",
                         gateway_ip="127.0.0.1", project="orchard")
-        self.state = dict(settings=self.old, complete=True, service_uid=123, producer="producer",
+        self.state = dict(settings=self.old, units=[], complete=True, service_uid=123, producer="producer",
                           images={"postgres":"postgres@test", "clickhouse/clickhouse-server":"clickhouse@test"}, install_id="1"*32)
         s.INVENTORY.write_text(json.dumps(self.state))
         self.env = s.ETC/"install.env"
@@ -46,7 +46,7 @@ class ListenerChangeTests(unittest.TestCase):
         self.enterContext(patch.object(s, "write", side_effect=write))
         self.enterContext(patch.object(s, "account", return_value=owner))
         self.enterContext(patch.object(s, "image_pins", return_value=self.state["images"]))
-        for fn in ("directory", "data_directory", "secret", "enable", "release", "preflight", "run"):
+        for fn in ("directory", "data_directory", "secret", "enable", "release", "preflight", "shed_bootstrap", "run"):
             self.enterContext(patch.object(s, fn))
         self.enterContext(patch.object(s, "stores", side_effect=lambda state, images, changing:
                                      self.env.write_text(str(state["settings"])) if changing else None))

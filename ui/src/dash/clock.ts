@@ -9,14 +9,44 @@
 // its link's, or that end when the link's is past it: the server would answer at the end, and
 // the K shown is the K answered.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { big, get } from "../api";
 import { useAnswer } from "../ask";
 import type { Frame, Place } from "../state";
 import { stepOf } from "../time";
 import type { NowAnswer } from "../types";
 
-const REFRESH_MS = 30_000;
+export const REFRESH_MS = 30_000;
+export const REFRESH_OPTIONS: readonly { label: string; ms: number }[] = [
+  { label: "10 s", ms: 10_000 },
+  { label: "30 s", ms: 30_000 },
+  { label: "1 m", ms: 60_000 },
+  { label: "5 m", ms: 300_000 },
+];
+
+let refreshMs = REFRESH_MS;
+const refreshListeners = new Set<() => void>();
+
+export function getRefreshMs(): number {
+  return refreshMs;
+}
+
+export function setRefreshMs(ms: number) {
+  if (ms === refreshMs) return;
+  refreshMs = ms;
+  for (const l of refreshListeners) l();
+}
+
+export function useRefreshMs(): number {
+  return useSyncExternalStore(
+    (cb) => {
+      refreshListeners.add(cb);
+      return () => refreshListeners.delete(cb);
+    },
+    () => refreshMs,
+    () => REFRESH_MS,
+  );
+}
 
 /** What a board shows: the page's frame, and the board it is of, whole. */
 export interface BoardFrame extends Frame {
@@ -65,15 +95,16 @@ export function useBoardClock(place: Place): { now: NowAnswer | null; problem: s
   const { project } = place;
   const following = place.time.following;
   const [tick, setTick] = useState(0);
-  // Following again after being held: the clock is asked at once, then every 30 s.
+  const intervalMs = useRefreshMs();
+  // Following again after being held: the clock is asked at once, then every `intervalMs`.
   const wasFollowing = useRef(following);
   useEffect(() => {
     if (following && !wasFollowing.current) setTick((n) => n + 1);
     wasFollowing.current = following;
     if (!following) return;
-    const timer = window.setInterval(() => setTick((n) => n + 1), REFRESH_MS);
+    const timer = window.setInterval(() => setTick((n) => n + 1), intervalMs);
     return () => window.clearInterval(timer);
-  }, [following]);
+  }, [following, intervalMs]);
   // Which held opening this place is: the one before, or a new one, asked for afresh.
   const resolved = useRef<Resolved>({ n: 0, project: null, dash: null, dashVersion: null, projectVersion: null, k: null, end: null });
   const r = resolved.current;

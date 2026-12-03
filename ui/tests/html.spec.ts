@@ -105,7 +105,7 @@ test("the saved HTML draws its answers, and is posted them again when K and V mo
   world.end = 4250n;
   await page.clock.runFor(30_000);
   await expect(panel(page, "readout")).toHaveClass(/held/);
-  await expect.poll(() => panel(page, "readout").locator(".panel-body").evaluate((e) => getComputedStyle(e).opacity)).toBe("0.5");
+  await expect.poll(() => panel(page, "readout").locator(".panel-body").evaluate((e) => getComputedStyle(e).opacity)).toBe("0.92");
   await expect(inside(page, "readout").locator("#frame")).toContainText(" 4242 2 v1");
   await expect(inside(page, "readout").locator("#posts")).toHaveText("0");
   gate.letGo();

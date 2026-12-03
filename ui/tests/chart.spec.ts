@@ -9,7 +9,7 @@ const T = 1_800_000_000_000_000_000n; // 15 Jan 2027, 08:00:00 UTC
 const at = (seconds: number) => String(T + BigInt(Math.round(seconds * 1e9)));
 const S = (seconds: number) => String(BigInt(seconds) * 1_000_000_000n);
 // The page's one series palette, five colours: dash/palette.ts, which tests/look.spec.ts holds the chart to.
-const PALETTE = ["#3987e5", "#8a9a10", "#a8449f", "#008300", "#2a9fd6"];
+const PALETTE = ["#3b9eff", "#a3e635", "#e879f9", "#22d3ee", "#fb923c"];
 const rgb = (hex: string) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
 
 async function draw(page: Page, specs: Spec[]) {

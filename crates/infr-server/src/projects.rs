@@ -170,7 +170,7 @@ pub(crate) fn keyed_again(key: &WorkloadKey, hosts: &BTreeSet<Id128>, to: &[Clus
 /// At most this many sources a project's placement holds, and this many rows it examines to
 /// find them: past either, the question is refused before anything is used.
 pub const MAX_SOURCES: usize = 10_000;
-pub const MAX_ROWS_EXAMINED: u64 = 5_000_000;
+pub const MAX_ROWS_EXAMINED: u64 = 50_000_000;
 
 /// Where a source is placed: the part that claims it, whether it is in the project, and why.
 #[derive(Clone, Debug, PartialEq, Serialize)]

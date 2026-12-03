@@ -1,19 +1,20 @@
 {
-  "about": "The generator's landing of the kept hour, put as orchard's dashboard generated: its 13 panels on the grid, each drawn, and its 4 in the drawer, which a click opens beside the board; and each panel's measure, its type and each query's kind, metric or fields, and fn or aggregates. The drawing and the tiles are held to their type alone: their figures are the evidence's.",
+  "about": "The generator's landing of the kept hour, put as orchard's dashboard generated: its 14 panels on the grid, each drawn, and its 4 in the drawer, which a click opens beside the board; and each panel's measure, its type and each query's kind, metric or fields, and fn or aggregates. The drawing and the tiles are held to their type alone: their figures are the evidence's.",
   "panels": [
     "flow",
     "requests",
-    "latency",
-    "failed",
     "parts",
-    "people",
     "answered",
-    "failures",
+    "routes",
+    "latency",
     "route-latency",
     "slowest",
-    "routes",
-    "places",
     "slowest-requests",
+    "failed",
+    "failures",
+    "people",
+    "places",
+    "log-rates",
     "request",
     "backend-lines",
     "frontend-lines",
@@ -115,6 +116,12 @@
       "type": "logs",
       "queries": [
         "app-logs"
+      ]
+    },
+    "log-rates": {
+      "type": "health",
+      "queries": [
+        "log-stats count"
       ]
     }
   }

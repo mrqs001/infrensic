@@ -48,13 +48,13 @@ test("the page opens on the first project's landing, at its own range", async ({
   expect(await violations(page)).toEqual([]);
 });
 
-test("a default longer than a day is cut to 24 hours, and said", async ({ page, context }) => {
-  const { api } = boards({ dashboards: { orchard: { overview: [dashboard("orchard", "How users feel it", [], { time: { default: "7d" } })] } } });
+test("a default longer than 30 days is cut to 30 days, and said", async ({ page, context }) => {
+  const { api } = boards({ dashboards: { orchard: { overview: [dashboard("orchard", "How users feel it", [], { time: { default: "90d" } })] } } });
   await serve(context, api);
   await open(page);
   await opened(page, "How users feel it");
-  expect(search(page)).toBe("?view=board&project=orchard&range=24h");
-  await expect(page.getByRole("status").filter({ hasText: "7d" })).toHaveText("This dashboard asks for 7d; the page shows at most 24 hours.");
+  expect(search(page)).toBe("?view=board&project=orchard&range=30d");
+  await expect(page.getByRole("status").filter({ hasText: "90d" })).toHaveText("This dashboard asks for 90d; the page shows at most 30 days.");
 });
 
 for (const [size, viewport] of [["wide", { width: 1280, height: 800 }], ["narrow", { width: 390, height: 844 }]] as const) {

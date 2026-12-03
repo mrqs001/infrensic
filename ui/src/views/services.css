@@ -38,6 +38,22 @@ section.services.svc {
   font-weight: 600;
 }
 
+.svc-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1.25rem 0.5rem;
+}
+
+.svc-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
 .svc-at {
   margin-left: 0.4rem;
   font-size: 13px;

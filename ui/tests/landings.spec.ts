@@ -14,7 +14,7 @@ test.use({ timezoneId: "UTC" });
 
 const GENERATED = resolve(import.meta.dirname, "../../crates/infr-server/tests/generated");
 const read = (name: string) => readFileSync(resolve(GENERATED, name), "utf8");
-const CASES = ["orchard-hour", "standin", "counter-only", "histogram-only", "logs-only", "quiet-shared", "gpu", "union", "sources-left"];
+const CASES = ["orchard-hour", "standin", "counter-only", "histogram-only", "logs-only", "quiet-shared", "gpu", "mixed", "union", "sources-left"];
 
 const V = 1_800_000_000_000_000_000n + 21_731n * SECOND;
 const F = V - HOUR;
@@ -52,6 +52,12 @@ function answers(project: ProjectDoc): Answerer {
       case "/v1/app/series": {
         const name = q.get("name") ?? "";
         const fn = q.get("fn") ?? "rate";
+        if (name.includes("pg_")) {
+          // A reachability gauge is 0 or 1. Hits and reads share the same five-minute window.
+          const value = name === "pg_up" ? 1 : name.startsWith("~") ? 100 : name.includes("blks_hit") ? 96 :
+            name.includes("size_bytes") ? 2 * 1024 ** 3 : name.includes("numbackends") ? 8 : name.includes("deadlocks") ? 0 : 1.2;
+          return seriesAnswer(url, [{ value: () => value }]);
+        }
         if (fn === "quantile") {
           const at = (s: number) => inUnit(name, s);
           if (by.length > 0) return seriesAnswer(url, ROUTES.map((r, j) => ({ labels: { [by[0]]: r }, value: (i: number) => at([1.4, 0.9, 0.5, 0.32, 0.12, 0.08][j] * (1 + wave(i, j * 5) * 0.25)) })));
@@ -77,6 +83,9 @@ function answers(project: ProjectDoc): Answerer {
         };
         const values = (j = 0) => Object.fromEntries((aggs.length > 0 ? aggs : ["count"]).map((a) => [a, value(a, j)]));
         if (by.length > 0 && by[0].includes("country")) return statsAnswer(url, COUNTRIES.map(([c, n]) => ({ by: { [by[0]]: c }, values: { count: n } })));
+        if (by[0] === "attr.status_code" || by[0] === "attr.level") {
+          return statsAnswer(url, [{ by: { [by[0]]: by[0] === "attr.level" ? "ERROR" : "503" }, values: { count: 12 } }]);
+        }
         if (by.length > 0) return statsAnswer(url, ROUTES.map((r, j) => ({ by: { [by[0]]: r }, values: values(j) })));
         return statsAnswer(url, [{ values: values() }]);
       }
@@ -117,7 +126,7 @@ for (const name of CASES) {
     // The grid's panels: those in the drawer open beside the board, in drawer.spec.ts.
     const onGrid = doc.panels.filter((p) => p.drawer !== true);
     const rows = Math.max(...onGrid.map((p) => p.grid.y + p.grid.h));
-    await page.setViewportSize({ width: 1440, height: rows * 42 + 200 });
+    await page.setViewportSize({ width: 1440, height: name === "mixed" ? 2400 : rows * 42 + 200 });
     await open(page, `?view=board&project=${project.name}&dash=overview&dv=1&pv=1&from=${F}&to=${V}&v=${V}&k=7`);
     const ids = onGrid.map((p) => p.id);
     await expect(page.locator("section.panel-frame[data-panel]")).toHaveCount(ids.length);
@@ -133,6 +142,11 @@ for (const name of CASES) {
       expect(said.filter((s) => PROBLEM.test(s)), `${name}/${id} says`).toEqual([]);
       expect(Number(await frame.getAttribute("data-values")), `${name}/${id} drew values`).toBeGreaterThan(0);
       await expect(frame.locator(":scope > .panel-body > .panel-said")).toHaveCount(0);
+    }
+    if (name === "mixed") {
+      await expect(page.locator('[data-panel="log-rates"] .tile-value')).toHaveText(/lines\/s/);
+      const boxes = await Promise.all((await page.locator("section.panel-frame[data-panel]").all()).map((p) => p.boundingBox()));
+      expect(Math.max(...boxes.map((b) => b!.y + b!.height)), "the last concern reaches the foot of a tall landing").toBeGreaterThan(2310);
     }
     // The drawing: each part placed, none over another, and every one within the stage.
     const flow = doc.panels.find((p) => p.type === "living-drawing");

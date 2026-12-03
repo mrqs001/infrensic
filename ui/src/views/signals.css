@@ -25,6 +25,189 @@
 
 .logs .lines-size {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.logs .raw-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.log-histogram {
+  margin: 0.4rem 0 0.75rem;
+  padding: 8px 10px 4px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.log-histogram-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 44px;
+}
+
+.log-hist-col {
+  flex: 1 1 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.log-hist-bar {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--s1);
+  opacity: 0.85;
+  transition: opacity 100ms ease;
+}
+
+.log-hist-col:hover .log-hist-bar {
+  opacity: 1;
+}
+
+.log-histogram-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.sev-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.sev-failing {
+  background: rgba(255, 92, 138, 0.16);
+  color: var(--state-failing);
+}
+
+.sev-slow {
+  background: rgba(255, 184, 77, 0.16);
+  color: var(--state-slow);
+}
+
+.sev-info {
+  background: rgba(59, 158, 255, 0.14);
+  color: var(--s1);
+}
+
+.sev-muted {
+  background: rgba(139, 151, 166, 0.14);
+  color: var(--ink-2);
+}
+
+.log-structured {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.log-summary-btn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.log-summary-btn:hover {
+  color: #ffffff;
+}
+
+.log-chevron {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.log-method {
+  font-weight: 600;
+  color: var(--s4);
+}
+
+.log-route {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--ink);
+}
+
+.log-status {
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(62, 224, 196, 0.14);
+  color: var(--state-fine);
+}
+
+.log-status.slow {
+  background: rgba(255, 184, 77, 0.16);
+  color: var(--state-slow);
+}
+
+.log-status.failing {
+  background: rgba(255, 92, 138, 0.16);
+  color: var(--state-failing);
+}
+
+.log-dur {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-msg {
+  color: var(--ink);
+}
+
+.log-err {
+  color: var(--state-failing);
+}
+
+.log-chip {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--raised);
+  border: 1px solid var(--rule);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.log-chip-k {
+  color: var(--ink-3);
+}
+
+.log-json-expanded {
+  margin: 4px 0 2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  overflow-x: auto;
+  white-space: pre-wrap;
 }
 
 /* A table wider than a narrow view scrolls in its own box, which keeps the view's width. */

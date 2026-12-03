@@ -38,7 +38,7 @@ test("the page and canvas share the same colour tokens", async ({ page, context 
   }, [...Object.keys(want), "--s6", "--panel-raised"]);
   // The one palette is five: the sixth series colour and the old raised panel are gone.
   expect(got).toEqual({ ...want, "--s6": "", "--panel-raised": "" });
-  expect(SERIES).toEqual(["#3987e5", "#8a9a10", "#a8449f", "#008300", "#2a9fd6"]);
+  expect(SERIES).toEqual(["#3b9eff", "#a3e635", "#e879f9", "#22d3ee", "#fb923c"]);
   expect(DASHES).toEqual([null, [8, 4], [1, 4], [10, 3, 2, 3], [4, 3]]);
   expect(PEOPLE_RAMP).toEqual(["#513f83", "#6851a5", "#8065c9", "#9b7fed", "#b5a0fc"]);
   // Explore's chart draws with the same five, each with the same dash.

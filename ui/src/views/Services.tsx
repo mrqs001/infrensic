@@ -295,19 +295,36 @@ function AllServices({ unclaimed, frame, kept, mapAnswer, graph, host, selected,
   const answer = unclaimed ? (earlier ? null : pages.answer) : sources.answer;
   const problem = unclaimed ? pages.problem : sources.problem;
   const telemetry = useMemo(() => signalsOf(answer, unclaimed && pages.answer?.next != null, problem), [answer, unclaimed, pages.answer?.next, problem]);
-  const rows = useMemo(
+  const unitCount = useMemo(() => graph.workloads.filter((w) => w.key.kind === "Unit").length, [graph.workloads]);
+  const hasNonUnits = useMemo(() => graph.workloads.some((w) => w.key.kind !== "Unit"), [graph.workloads]);
+  const [showSystemUnits, setShowSystemUnits] = useState<boolean | null>(null);
+  const hideUnits = showSystemUnits === null ? hasNonUnits && unitCount > 8 : !showSystemUnits;
+  const allRows = useMemo(
     () =>
       [...graph.workloads]
-        .sort((a, b) => workloadLabel(a.key).localeCompare(workloadLabel(b.key)))
         .map((w): Row => {
           const hosts = [...new Set(w.members.map((m) => m.producer))];
           return { key: w.key, at: stateOf(w.members, graph, host), hosts, roster: null, members: w.members.length, connections: connectionsOf(graph, w.key, hosts, host), telemetry: unclaimed && earlier && pages.paged ? "source list held at its earlier range and K" : telemetry(w.key) };
+        })
+        .sort((a, b) => {
+          // Prioritize application workloads (K8s/Compose/Container) above OS systemd units, keeping alphabetical order within each kind.
+          const kindRank = (r: Row) => (r.key.kind === "K8s" || r.key.kind === "Compose" || r.key.kind === "Container" ? 0 : r.key.kind === "Process" ? 1 : r.key.kind === "Unit" ? 2 : 3);
+          return kindRank(a) - kindRank(b) || workloadLabel(a.key).localeCompare(workloadLabel(b.key));
         }),
     [graph, host, telemetry, unclaimed, earlier, pages.paged],
   );
+  const rows = useMemo(() => (hideUnits ? allRows.filter((r) => r.key.kind !== "Unit") : allRows), [allRows, hideUnits]);
   return (
     <>
-      <Head title={unclaimed ? "What no project claims" : "Every service"} counts={countsOf(rows)} frame={frame} kept={kept} producers={producers} lookbackS={lookbackS} onChanged={onChanged} />
+      <Head title={unclaimed ? "What no project claims" : "Every service"} counts={countsOf(allRows)} frame={frame} kept={kept} producers={producers} lookbackS={lookbackS} onChanged={onChanged} />
+      {hasNonUnits && unitCount > 8 && (
+        <div className="svc-filter-bar">
+          <label className="svc-toggle">
+            <input type="checkbox" checked={!hideUnits} onChange={(e) => setShowSystemUnits(e.target.checked)} />
+            Show OS systemd units ({unitCount})
+          </label>
+        </div>
+      )}
       <div className="svc-rows" tabIndex={0} aria-label={unclaimed ? "The workloads and sources no project claims" : "Every service at V"} aria-busy={(!answer && !problem) || undefined}>
         {rows.length === 0 ? <p className="empty">{unclaimed ? "Every workload at V is a part of a project." : "Nothing ran at V, as far as the agents could see."}</p> : <Table rows={rows} partOf={null} selected={selected} onOpen={onOpen} host={host} />}
         {!unclaimed && problem && <p className="quiet svc-note">The telemetry tied could not be read: {problem}</p>}

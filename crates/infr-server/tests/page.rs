@@ -188,3 +188,32 @@ async fn questions_with_no_token_for_the_log_check() {
     }
     println!("{asked} {ASKED}");
 }
+
+#[tokio::test]
+async fn hashed_vite_assets_are_cached_and_large_responses_gzip() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("index.html"), "<!doctype html><title>the page</title>").unwrap();
+    std::fs::create_dir(dir.path().join("assets")).unwrap();
+    let payload = "console.log('hello infrensic');\n".repeat(200);
+    std::fs::write(dir.path().join("assets/index-DmvXu_IE.js"), &payload).unwrap();
+    let api = infr_server::api::router(Arc::new(MemoryStore::default()), "t".to_string(), TOKEN.to_string());
+    let app = infr_server::page::with_page(api, dir.path()).unwrap();
+
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/assets/index-DmvXu_IE.js")
+        .header(header::ACCEPT_ENCODING, "gzip, br")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(all(res.headers(), header::CACHE_CONTROL), ["public, max-age=31536000, immutable"]);
+    assert_eq!(all(res.headers(), header::CONTENT_ENCODING), ["gzip"]);
+    let compressed = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(compressed.len() < payload.len() / 5, "gzipped {} vs raw {}", compressed.len(), payload.len());
+    let mut dec = flate2::read::GzDecoder::new(&compressed[..]);
+    let mut out = String::new();
+    dec.read_to_string(&mut out).unwrap();
+    assert_eq!(out, payload);
+}

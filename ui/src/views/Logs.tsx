@@ -165,6 +165,91 @@ const lineKey = (l: LogLine) => `${l.k}:${l.source_id}:${l.ordinal}:${l.time_ns}
 /** What a line's request is found by: its request ID, else its trace. */
 const openOf = (l: LogLine) => (requestOf(l) ? requestOf(l) : l.trace_id ? `trace:${l.trace_id}` : "");
 
+interface ParsedLog {
+  obj: Record<string, unknown>;
+  method?: string;
+  route?: string;
+  status?: string;
+  duration?: string;
+  message?: string;
+  error?: string;
+  chips: [string, string][];
+}
+
+function parseLogBody(body: string): ParsedLog | null {
+  const trimmed = body.trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const obj = parsed as Record<string, unknown>;
+    const str = (keys: string[]) => {
+      for (const k of keys) {
+        const v = obj[k];
+        if (v !== undefined && v !== null && v !== "") return String(v);
+      }
+      return undefined;
+    };
+    const method = str(["method", "http_method"]);
+    const route = str(["route", "path", "url"]);
+    const status = str(["status_code", "status"]);
+    const durMs = str(["duration_ms"]);
+    const reqTime = str(["request_time"]);
+    const duration = durMs !== undefined ? `${Number(durMs).toFixed(1)} ms` : reqTime !== undefined ? `${(Number(reqTime) * 1000).toFixed(1)} ms` : undefined;
+    const message = str(["message", "msg", "event_name"]);
+    const error = str(["error", "err"]);
+    const skip = new Set(["timestamp", "time", "ts", "level", "severity", "service", "service_name", "method", "http_method", "route", "path", "url", "status_code", "status", "duration_ms", "request_time", "message", "msg", "event_name", "error", "err", "trace_id", "span_id", "request_id", "upstream_trace_id", "upstream_span_id", "upstream_request_id"]);
+    const chips: [string, string][] = [];
+    for (const [k, v] of Object.entries(obj)) {
+      if (skip.has(k) || v === "" || v === null || v === undefined || typeof v === "object") continue;
+      if (chips.length >= 4) break;
+      const val = String(v);
+      chips.push([k, val.length > 36 ? val.slice(0, 35) + "…" : val]);
+    }
+    return { obj, method, route, status, duration, message, error, chips };
+  } catch {
+    return null;
+  }
+}
+
+function severityTone(sev: string): string {
+  const s = sev.toUpperCase();
+  if (s.includes("ERR") || s.includes("FATAL") || s.includes("CRIT")) return "failing";
+  if (s.includes("WARN")) return "slow";
+  if (s.includes("INFO")) return "info";
+  return "muted";
+}
+
+function LogHistogram({ stats, from, to }: { stats: StatsAnswer | null; from: bigint; to: bigint }) {
+  const steps = stats?.steps ?? [];
+  const counts: number[] = stats?.groups[0]?.buckets?.map((b) => {
+    const v = b?.values?.["count"];
+    return typeof v === "number" && v > 0 ? v : 0;
+  }) ?? [];
+  if (steps.length < 2 || counts.length === 0) return null;
+  const max = Math.max(1, ...counts);
+  return (
+    <div className="log-histogram" role="img" aria-label="Log volume over the time range">
+      <div className="log-histogram-bars">
+        {counts.map((val, i) => {
+          const pct = val > 0 ? Math.max(6, Math.round((val / max) * 100)) : 0;
+          const t = steps[i] !== undefined ? clock(big(steps[i])) : "";
+          return (
+            <span key={i} className="log-hist-col" title={`${t}: ${val.toLocaleString("en-US")} lines`}>
+              {val > 0 && <span className="log-hist-bar" style={{ height: `${pct}%` }} />}
+            </span>
+          );
+        })}
+      </div>
+      <div className="log-histogram-axis">
+        <span>{clock(from)}</span>
+        <span>peak {max.toLocaleString("en-US")}/bucket</span>
+        <span>{clock(to)}</span>
+      </div>
+    </div>
+  );
+}
+
 interface Props {
   /** The scope (the frame's), and the part chosen (`part=ID`), read alone under a project. */
   scope: Scope;
@@ -196,6 +281,15 @@ interface Held {
 
 export function Logs({ frame, part, filters, preset, open }: Props) {
   const [size, setSize] = useState(DEFAULT_SIZE);
+  const [rawLogs, setRawLogs] = useState(false);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpand = (k: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
   const a = useMemo(() => askingOf(frame, part), [frame, part]);
   const filterKey = JSON.stringify(filters);
   // The question of the first page: its scope, project version and part, its range, V and K
@@ -224,14 +318,16 @@ export function Logs({ frame, part, filters, preset, open }: Props) {
     paging ? "" : frame.refresh,
     paging?.frame ?? a,
   );
-  // The count beside the rows is of their original range and K, including while paging.
+  // The count and volume histogram share one /v1/app/logs/stats query (whole-window count + 48 buckets).
   const rowFrame = paging?.frame ?? a;
+  const histStepS = Math.max(15, Math.round(Number(rowFrame.to - rowFrame.from) / 1e9 / 48));
   const total = useQuestion<StatsAnswer, Asking>(
-    (signal) => get<StatsAnswer>("/v1/app/logs/stats", { from: rowFrame.from, to: rowFrame.to, k: rowFrame.k, ...signalParams(rowFrame), where: filters.where, or: filters.or, text: filters.text || null, agg: ["count"] }, signal),
-    `logs count ${askingKey(a)} ${frame.what} ${filterKey}`,
+    (signal) => get<StatsAnswer>("/v1/app/logs/stats", { from: rowFrame.from, to: rowFrame.to, k: rowFrame.k, step_s: histStepS, ...signalParams(rowFrame), where: filters.where, or: filters.or, text: filters.text || null, agg: ["count"] }, signal),
+    `logs count ${askingKey(a)} ${frame.what} ${filterKey} ${histStepS}`,
     rowFrame.refresh,
     rowFrame,
   );
+  const histShown = shownFor(total, rowFrame);
   // A later page of what no project claims, refused because a project or a token changed since
   // the first page: the lines start again from the first page, and say so once.
   const [restarted, setRestarted] = useState<{ of: string; words: string } | null>(null);
@@ -288,6 +384,9 @@ export function Logs({ frame, part, filters, preset, open }: Props) {
           </span>
         )}
         <span className="lines-size">
+          <label className="raw-toggle">
+            <input type="checkbox" checked={rawLogs} onChange={(e) => setRawLogs(e.target.checked)} /> Raw JSON
+          </label>
           <label htmlFor="lines-size">Lines a page</label>
           <select id="lines-size" value={size} onChange={(e) => setSize(Number(e.target.value))}>
             {SIZES.map((n) => (
@@ -298,6 +397,7 @@ export function Logs({ frame, part, filters, preset, open }: Props) {
           </select>
         </span>
       </div>
+      <LogHistogram stats={histShown.answer} from={rowFrame.from} to={rowFrame.to} />
       {restarted && restarted.of === restartPlace && !paging && (
         <p className="quiet" role="status" data-testid="lines-restarted">
           {restarted.words}
@@ -345,31 +445,60 @@ export function Logs({ frame, part, filters, preset, open }: Props) {
             </tr>
           </thead>
           <tbody>
-            {answer.lines.map((l) => (
-              <tr key={lineKey(l)} data-key={lineKey(l)} className={open && open === openOf(l) ? "current" : undefined}>
-                <td title={showTime(big(l.time_ns))}>{clock(big(l.time_ns))}</td>
-                <td>{l.service}</td>
-                <td>{l.severity}</td>
-                <td className="body">{l.body}</td>
-                <td>{requestOf(l)}</td>
-                <td>
-                  {openOf(l) && (
-                    <button
-                      type="button"
-                      className="link"
-                      aria-label="Its request"
-                      onClick={() => {
-                        // From a held page, the request is asked as that page was: its range and K.
-                        setHeld(page && page.index > 0 && asked.of ? { open: openOf(l), of: question, frame: asked.of } : null);
-                        setChoice({ open: openOf(l) });
-                      }}
-                    >
-                      Its request
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+            {answer.lines.map((l) => {
+              const k = lineKey(l);
+              const parsed = rawLogs ? null : parseLogBody(l.body);
+              const isOpen = expanded.has(k);
+              const sev = l.severity || (typeof parsed?.obj.level === "string" ? parsed.obj.level : "");
+              return (
+                <tr key={k} data-key={k} className={`${open && open === openOf(l) ? "current" : ""}${parsed ? " log-parsed-row" : ""}`}>
+                  <td title={showTime(big(l.time_ns))}>{clock(big(l.time_ns))}</td>
+                  <td>{l.service}</td>
+                  <td>{sev && <span className={`sev-badge sev-${severityTone(sev)}`}>{sev}</span>}</td>
+                  <td className="body">
+                    {parsed ? (
+                      <div className="log-structured">
+                        <button type="button" className="log-summary-btn" aria-expanded={isOpen} onClick={() => toggleExpand(k)}>
+                          <span className="log-chevron" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+                          {parsed.method && <span className="log-method">{parsed.method}</span>}
+                          {parsed.route && <span className="log-route">{parsed.route}</span>}
+                          {parsed.status && <span className={`log-status${Number(parsed.status) >= 500 ? " failing" : Number(parsed.status) >= 400 ? " slow" : ""}`}>{parsed.status}</span>}
+                          {parsed.duration && <span className="log-dur">{parsed.duration}</span>}
+                          {!parsed.route && parsed.message && <span className="log-msg">{parsed.message}</span>}
+                          {parsed.error && <span className="log-err">{parsed.error}</span>}
+                          {parsed.chips.map(([ck, cv]) => (
+                            <span key={ck} className="log-chip">
+                              <span className="log-chip-k">{ck}=</span>
+                              {cv}
+                            </span>
+                          ))}
+                        </button>
+                        {isOpen && <pre className="log-json-expanded">{JSON.stringify(parsed.obj, null, 2)}</pre>}
+                      </div>
+                    ) : (
+                      l.body
+                    )}
+                  </td>
+                  <td>{requestOf(l)}</td>
+                  <td>
+                    {openOf(l) && (
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label="Its request"
+                        onClick={() => {
+                          // From a held page, the request is asked as that page was: its range and K.
+                          setHeld(page && page.index > 0 && asked.of ? { open: openOf(l), of: question, frame: asked.of } : null);
+                          setChoice({ open: openOf(l) });
+                        }}
+                      >
+                        Its request
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         </div>

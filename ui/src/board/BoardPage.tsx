@@ -26,7 +26,7 @@ import { NO_TOKEN, UNREACHABLE, currentVersion, readText, useOpening, type Opene
 import { registry, type PanelType } from "../dash/registry";
 import { Asker, AskerContext } from "../dash/snapshots";
 import { typing } from "../shell/Search";
-import { RangePicker } from "../shell/TopBar";
+import { RangePicker, RefreshPicker } from "../shell/TopBar";
 import { MAX_RANGE, defaultRange, destination, entryId, entryVisit, follow, getPlace, guardLeaving, leaveForExplore, openVersion, pause, settleBoard, stepV, writePlace, zoomOut, type Place } from "../state";
 import { clock, showTime } from "../time";
 import type { ProjectsAnswer, VersionsAnswer } from "../types";
@@ -1023,6 +1023,7 @@ export function BoardPage({ place }: { place: Place }) {
           )}
         </div>
         <div className="board-tools">
+          <BoardAlertPill />
           <button ref={edits.plusButton} type="button" aria-expanded={edits.adding} disabled={!shown || shown.read.is !== "v1" || !editable} onClick={edits.plus}>
             + Panel
           </button>
@@ -1037,10 +1038,11 @@ export function BoardPage({ place }: { place: Place }) {
           </button>
         </div>
         <div className="board-time">
-          <RangePicker time={place.bare && at ? at.time : place.time} />
+          <RangePicker time={place.bare && at ? at.time : place.time} frame={controls} />
           <button type="button" className="follow" aria-pressed={place.time.following} disabled={!controls} onClick={() => (place.time.following ? controls && pause(controls) : follow())} title={place.time.following ? "Hold the page where it is" : "Follow the server's clock again"}>
             Follow
           </button>
+          <RefreshPicker following={place.time.following} />
           <span className="shown-v" data-testid="shown-v" title={controls ? `V, the time every figure is read at: ${showTime(controls.v)}` : undefined}>
             {controls && (
               <>
@@ -1087,7 +1089,7 @@ export function BoardPage({ place }: { place: Place }) {
       <div className="board-said">
         {cut !== null && (
           <p className="board-note" role="status">
-            This dashboard asks for {cut}; the page shows at most 24 hours.
+            This dashboard asks for {cut}; the page shows at most 30 days.
           </p>
         )}
         {savedElsewhere !== null && (
@@ -1171,6 +1173,60 @@ export function BoardPage({ place }: { place: Place }) {
 
 /** A time of the bar's line: to the minute, unless the range is too short for minutes to tell its ends apart. */
 const atMinute = (t: bigint, frame: BoardFrame) => (frame.to - frame.from < 120_000_000_000n ? clock(t) : clock(t).slice(0, 5));
+
+/** Live threshold alert summary: surfaces any panel currently in failing or slow state and scrolls to it. */
+function BoardAlertPill() {
+  const [alerts, setAlerts] = useState<{ failing: { id: string; title: string }[]; slow: { id: string; title: string }[] }>({ failing: [], slow: [] });
+  useEffect(() => {
+    const scan = () => {
+      const root = document.getElementById("main");
+      if (!root) return;
+      const failing: { id: string; title: string }[] = [];
+      const slow: { id: string; title: string }[] = [];
+      const seen = new Set<string>();
+      for (const el of root.querySelectorAll<HTMLElement>("[data-state='failing'], [data-state='slow']")) {
+        const panel = el.closest<HTMLElement>(".panel-frame[data-panel]");
+        if (!panel) continue;
+        const id = panel.dataset.panel ?? "";
+        const st = el.dataset.state;
+        const key = `${st}:${id}`;
+        if (!id || seen.has(key)) continue;
+        seen.add(key);
+        const title = panel.getAttribute("aria-label") || id;
+        if (st === "failing") failing.push({ id, title });
+        else if (st === "slow") slow.push({ id, title });
+      }
+      setAlerts((was) => (was.failing.length === failing.length && was.slow.length === slow.length && was.failing[0]?.id === failing[0]?.id && was.slow[0]?.id === slow[0]?.id ? was : { failing, slow }));
+    };
+    scan();
+    const root = document.getElementById("board-main");
+    if (!root) return;
+    let raf: number | null = null;
+    const obs = new MutationObserver(() => {
+      if (raf === null) raf = requestAnimationFrame(() => ((raf = null), scan()));
+    });
+    obs.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state"] });
+    return () => {
+      obs.disconnect();
+      if (raf !== null) cancelAnimationFrame(raf);
+    };
+  }, []);
+  const total = alerts.failing.length + alerts.slow.length;
+  if (total === 0) return null;
+  const first = alerts.failing[0] ?? alerts.slow[0];
+  const tone = alerts.failing.length > 0 ? "failing" : "slow";
+  const label = [alerts.failing.length > 0 ? `${alerts.failing.length} failing` : null, alerts.slow.length > 0 ? `${alerts.slow.length} slow` : null].filter(Boolean).join(", ");
+  return (
+    <button
+      type="button"
+      className={`alert-pill alert-pill-${tone}`}
+      title={`Active threshold alerts: ${[...alerts.failing, ...alerts.slow].map((a) => a.title).join(", ")}. Click to jump to ${first.title}.`}
+      onClick={() => document.querySelector(`.panel-frame[data-panel="${CSS.escape(first.id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+    >
+      {label}
+    </button>
+  );
+}
 
 /** What V follows, in words a person reads: "15:33 to 16:33, held", "following orchard's hosts". */
 function basisOf(frame: BoardFrame): string {

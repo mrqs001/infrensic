@@ -36,8 +36,8 @@ pub const LOG_FIELDS: &[(&str, &str)] = &[
     ("request_time", "read_request_time"), ("geo.country.iso_code", "read_geo_country_iso_code"),
 ];
 
-/// Not partitioned, so that one request is one part.
-const SETTINGS: &str = "SETTINGS fsync_after_insert = 1, fsync_part_directory = 1";
+/// Telemetry tables avoid synchronous fsync on every small OTLP batch to keep ClickHouse CPU and I/O low.
+const SETTINGS: &str = "";
 
 pub fn schemas() -> [String; 3] {
     let kept = |stream: Stream| projections(stream).into_iter().map(|(_, p)| format!(",\n    {p}")).collect::<String>();
@@ -63,6 +63,7 @@ pub fn schemas() -> [String; 3] {
     sum Float64,
     labels Map(LowCardinality(String), String),
     INDEX ks k TYPE minmax GRANULARITY 1,
+    INDEX times time_ns TYPE minmax GRANULARITY 1,
     INDEX senders producer TYPE bloom_filter(0.001) GRANULARITY 1{points}
 ) ENGINE = MergeTree ORDER BY (tenant, name, stream_id, time_ns) {SETTINGS}"
         ),
@@ -102,6 +103,64 @@ pub fn schemas() -> [String; 3] {
     INDEX traces trace_id TYPE bloom_filter GRANULARITY 1{spans}
 ) ENGINE = MergeTree ORDER BY (tenant, service, start_ns) {SETTINGS}"
         ),
+    ]
+}
+
+/// 5-minute rollup bucket width for multi-hour and multi-week metric queries.
+pub const ROLLUP_5M_NS: u64 = 300 * 1_000_000_000;
+
+/// ClickHouse 5-minute AggregatingMergeTree rollup table + materialized view for `app_points`.
+/// Partitioned by day so 7d/14d/30d queries scan only a few thousand pre-aggregated buckets.
+pub fn rollup_schemas() -> [&'static str; 2] {
+    [
+        "CREATE TABLE IF NOT EXISTS app_points_5m (
+    tenant LowCardinality(String),
+    name LowCardinality(String),
+    kind Enum8('gauge' = 1, 'sum' = 2, 'histogram' = 3),
+    monotonic Bool,
+    stream_id UInt64,
+    bucket_ns UInt64 CODEC(DoubleDelta, ZSTD(1)),
+    producer AggregateFunction(any, String),
+    first_t AggregateFunction(min, UInt64),
+    last_t AggregateFunction(max, UInt64),
+    first_start AggregateFunction(argMin, UInt64, UInt64),
+    last_start AggregateFunction(argMax, UInt64, UInt64),
+    first_val AggregateFunction(argMin, Float64, UInt64),
+    last_val AggregateFunction(argMax, Float64, UInt64),
+    bounds AggregateFunction(argMax, Array(Float64), UInt64),
+    first_counts AggregateFunction(argMin, Array(UInt64), UInt64),
+    last_counts AggregateFunction(argMax, Array(UInt64), UInt64),
+    first_count AggregateFunction(argMin, UInt64, UInt64),
+    last_count AggregateFunction(argMax, UInt64, UInt64),
+    max_k AggregateFunction(max, UInt64)
+) ENGINE = AggregatingMergeTree
+PARTITION BY toYYYYMMDD(toDateTime(intDiv(bucket_ns, 1000000000)))
+ORDER BY (tenant, name, kind, monotonic, stream_id, bucket_ns)
+TTL toDateTime(intDiv(bucket_ns, 1000000000)) + toIntervalDay(35)",
+        "CREATE MATERIALIZED VIEW IF NOT EXISTS app_points_5m_mv TO app_points_5m AS
+SELECT
+    tenant,
+    name,
+    kind,
+    monotonic,
+    stream_id,
+    intDiv(time_ns, 300000000000) * 300000000000 AS bucket_ns,
+    anyState(producer) AS producer,
+    minState(time_ns) AS first_t,
+    maxState(time_ns) AS last_t,
+    argMinState(start_ns, time_ns) AS first_start,
+    argMaxState(start_ns, time_ns) AS last_start,
+    argMinState(value, time_ns) AS first_val,
+    argMaxState(value, time_ns) AS last_val,
+    argMaxState(bounds, time_ns) AS bounds,
+    argMinState(counts, time_ns) AS first_counts,
+    argMaxState(counts, time_ns) AS last_counts,
+    argMinState(count, time_ns) AS first_count,
+    argMaxState(count, time_ns) AS last_count,
+    maxState(k) AS max_k
+FROM app_points
+WHERE NOT no_value
+GROUP BY tenant, name, kind, monotonic, stream_id, bucket_ns",
     ]
 }
 

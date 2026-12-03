@@ -152,6 +152,9 @@ function Health({ snapshot, options: given, drew }: RenderProps) {
           >
             <StateIcon state={t.state} />
             <span className="tile-name">{t.name}</span>
+            {t.readings.length === 1 && t.readings[0].value !== null && (
+              <span className="tile-value" title={o.tiles[i].figures[0].label}>{byUnit(t.readings[0].value, o.tiles[i].figures[0].unit)}</span>
+            )}
             <span className="tile-word">{WORD[t.state]}</span>
             <span id={`${base}-${i}`} hidden>
               {t.says}

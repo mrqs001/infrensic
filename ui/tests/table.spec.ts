@@ -460,3 +460,12 @@ test("the rows' box fills the panel's body, less the notes, at heights 4 and 8",
   expect(Math.abs(head.y - box.y)).toBeLessThanOrEqual(1);
   expect(await violations(page)).toEqual([]);
 });
+
+test("a claimed trace source is shown by the project part title", async ({page,context}) => {
+  const doc = dashboard("standin", "Requests", [table("slowest", {x:0,y:0,w:24,h:6}, {...SLOWEST, part:"web"})]);
+  const project = JSON.stringify({schema:"infrensic.project/1", name:"standin", title:"Stand-in", landing:"overview", parts:[{id:"web", title:"Public API", source:{"service.name":"sender-api"}}]});
+  const made = boards({projects:{standin:[project,project]}, dashboards:{standin:{overview:[doc]}}}, answers({traces:url=>tracesAnswer(url,[trace(1,12,{root_service:"sender-api"})])}));
+  await serve(context,made.api);
+  await open(page, heldAt());
+  await expect(cells(panel(page,"slowest"),0).nth(1)).toHaveText("Public API");
+});

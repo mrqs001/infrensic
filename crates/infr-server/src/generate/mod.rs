@@ -5,6 +5,7 @@
 //! that evidence into a dashboard. [`service`] applies the same rules to a single workload.
 //! `GET …/generated` returns the evidence and dashboard without saving either.
 
+mod check;
 pub mod evidence;
 pub mod read;
 pub mod service;

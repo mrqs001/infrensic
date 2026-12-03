@@ -38,6 +38,7 @@ export function fromInput(value: string): bigint | null {
 
 export const MINUTE = 60n * NS;
 export const HOUR = 60n * MINUTE;
+export const DAY = 24n * HOUR;
 
 /** "14:02:11" in local time, to the second: a chart's own times. */
 export function clock(ns: bigint): string {
@@ -60,7 +61,7 @@ export function span(ns: bigint): string {
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
-const NICE_S = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200];
+const NICE_S = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 259200, 604800, 1209600];
 
 /**
  * The step V moves by and a chart is read in: the shortest clean length of which 240 cover the
@@ -78,7 +79,7 @@ export function stepOf(length: bigint): bigint {
 export function timeTicks(from: bigint, to: bigint, width: number): bigint[] {
   const seconds = Number(to - from) / 1e9;
   const most = Math.max(2, Math.floor(width / 90));
-  const every = NICE_S.find((s) => seconds / s <= most) ?? 43200;
+  const every = NICE_S.find((s) => seconds / s <= most) ?? 1209600;
   // Aligned on the local clock: a tick every hour falls on the hour where the page is read.
   const offset = BigInt(new Date(Number(from / 1_000_000n)).getTimezoneOffset()) * 60n * NS;
   const step = BigInt(every) * NS;
@@ -89,8 +90,17 @@ export function timeTicks(from: bigint, to: bigint, width: number): bigint[] {
   return out;
 }
 
-/** A tick's label: to the second when the ticks are less than a minute apart. */
+/** A tick's label: to the second under a minute, HH:MM within a day, date over multi-day windows. */
 export function tickLabel(t: bigint, ticks: bigint[]): string {
   const apart = ticks.length > 1 ? ticks[1] - ticks[0] : MINUTE;
-  return apart < MINUTE ? clock(t) : hhmm(t);
+  if (apart < MINUTE) return clock(t);
+  if (apart >= DAY) {
+    const d = new Date(Number(t / 1_000_000n));
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+  if (apart >= 6n * HOUR && ticks.length > 1 && ticks[ticks.length - 1] - ticks[0] > DAY) {
+    const d = new Date(Number(t / 1_000_000n));
+    return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${hhmm(t)}`;
+  }
+  return hhmm(t);
 }

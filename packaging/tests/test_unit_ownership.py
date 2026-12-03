@@ -136,16 +136,20 @@ class UnitOwnershipTests(unittest.TestCase):
         s.ETC.mkdir()
         record = s.ETC/(unit+".cid")
         self.enterContext(patch.object(s, "checked", side_effect=lambda path: path.read_bytes()))
-        for label in ("other", self.state["install_id"]):
-            record.write_text(cid)
-            with patch.object(s, "inspect", return_value=label) as inspect, patch.object(s, "run") as run:
-                if label == "other":
-                    with self.assertRaisesRegex(SystemExit, "label"):
+        self.enterContext(patch.object(s.runtime, "require"))
+        for engine in ("docker", "podman"):
+            self.state["runtime"] = engine
+            for label in ("other", self.state["install_id"]):
+                record.write_text(cid)
+                obj = {"Config": {"Labels": {s.LABEL: label}}}
+                with patch.object(s.runtime, "inspect", return_value=obj) as inspect, patch.object(s.runtime, "stop") as stop:
+                    if label == "other":
+                        with self.assertRaisesRegex(SystemExit, "label"):
+                            s.database_container("stop-container", unit, [])
+                        stop.assert_not_called()
+                        self.assertTrue(record.exists())
+                    else:
                         s.database_container("stop-container", unit, [])
-                    run.assert_not_called()
-                    self.assertTrue(record.exists())
-                else:
-                    s.database_container("stop-container", unit, [])
-                    run.assert_called_once_with("docker", "stop", "--time", "60", cid)
-                    self.assertFalse(record.exists())
-                self.assertEqual(inspect.call_args.args[:2], ("container", cid))
+                        stop.assert_called_once_with(self.state, cid)
+                        self.assertFalse(record.exists())
+                    self.assertEqual(inspect.call_args.args[1:], ("container", cid))

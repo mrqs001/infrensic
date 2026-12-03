@@ -19,6 +19,7 @@ import tempfile
 import time
 
 import doctor
+import runtime
 import inventory
 import server as s
 import snapshot
@@ -130,11 +131,12 @@ def no_writer():
 
 
 @contextmanager
-def writer_claim():
+def writer_claim(state):
     # Keep the advisory lock from sampling K until the postmaster itself stops.
     # A probe on a short-lived connection would leave a gap for another writer.
-    cmd = ["docker", "exec", "-i", "-u", "postgres", s.SERVICES[1], "psql", "-XqAt",
-           "-v", "ON_ERROR_STOP=1", "-d", "infrensic"]
+    cid = doctor.database_container("postgres")["Id"]
+    cmd = runtime.command(state, "exec", "-i", "-u", "postgres", cid, "psql", "-XqAt",
+           "-v", "ON_ERROR_STOP=1", "-d", "infrensic")
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
         try:
             proc.stdin.write("SELECT pg_try_advisory_lock(4703102);\n")
@@ -434,7 +436,7 @@ def cold(state, op, dest):
     if server:
         meta["service_gid"] = pwd.getpwnam("infrensic").pw_gid
         s.run("systemctl", "start", *DATABASES)
-        with writer_claim():
+        with writer_claim(state):
             inhibit(state, DATABASES, True)
             meta["markers"] = markers()
             meta["published_k"] = int(doctor.sql("SELECT coalesce((SELECT published_k FROM log_position WHERE tenant='default'),0);"))
@@ -559,7 +561,7 @@ def switch(release):
 
 def units(state, release):
     for name in state["units"]:
-        s.write(s.UNITS/name, (release/"units"/name).read_bytes(), 0o644, replace=True)
+        s.write(s.UNITS/name, runtime.unit_file(release, state, name).read_bytes(), 0o644, replace=True)
     s.run("systemctl", "daemon-reload")
 
 
@@ -775,7 +777,7 @@ def runtime_files(state):
     settings = state["settings"]
     otlp = settings["otlp_listen"]
     s.listener(otlp, settings["otlp_name"], "otlp")
-    images = state["images"]
+    images = {repo: runtime.image(state, pin) for repo, pin in state["images"].items()}
     env = (f"CLICKHOUSE_IMAGE={images['clickhouse/clickhouse-server']}\nPOSTGRES_IMAGE={images['postgres']}\n"
            f"INSTALL_ID={state['install_id']}\nOTLP_NAME={settings['otlp_name']}\nOTLP_LISTEN={otlp}\n")
     if "gateway_listen" in settings:
@@ -927,6 +929,8 @@ def compatible(current, state, meta, replace):
     foreign = current.get("install_id", current["producer"]) != meta["installation"]
     if foreign and not replace:
         raise ValueError("Backup of another installation. To replace this one explicitly use --replace-installation.")
+    if not agent and runtime.recorded(current) != runtime.recorded(state):
+        raise ValueError("The backup uses a different container runtime. Restore onto a host with its recorded runtime.")
     if not agent and current["owner_dir"] != state["owner_dir"]:
         raise ValueError("The installed accounts differ. Restore onto an empty host with the saved owner.")
 
@@ -943,7 +947,7 @@ def quiet(state, clean=True):
                 raise ValueError(f"{name} still has a process or active job without its installed fragment.")
             continue
         if name == s.SERVICES[1] and unit(name, "ActiveState") == "active":
-            with writer_claim():
+            with writer_claim(state):
                 stop(name, clean=clean)
         else:
             stop(name, clean=clean)
@@ -986,21 +990,22 @@ def check_network(op, state, key, ident, retained):
         matches = ident == op[key]
     else:
         # Docker may have created it just before the journal could record its ID.
-        matches = ident == retained or s.inspect("network", ident, '{{index .Labels "'+s.LABEL+'.operation"}}') == op["id"]
+        obj = runtime.inspect(state, "network", ident)
+        matches = obj is not None and (ident == retained or runtime.labels(obj, "network").get(s.LABEL+".operation") == op["id"])
     if not matches:
-        raise ValueError(f"The Docker network {state['network']} changed during restore. Keep it for inspection.")
+        raise ValueError(f"The database network {state['network']} changed during restore. Keep it for inspection.")
 
 
 def network(op, state, key, retained=None):
     ident = network_id(state)
     if ident is None:
         if key in op:
-            raise ValueError(f"The recorded Docker network {op[key]} is missing. Check the interrupted restore.")
-        s.run("docker", "network", "create", "--label", s.LABEL+"="+state["install_id"],
-              "--label", s.LABEL+".operation="+op["id"], state["network"])
+            raise ValueError(f"The recorded database network {op[key]} is missing. Check the interrupted restore.")
+        s.run(*runtime.command(state, "network", "create", "--label", s.LABEL+"="+state["install_id"],
+              "--label", s.LABEL+".operation="+op["id"], state["network"]))
         ident = network_id(state)
         if ident is None:
-            raise ValueError("Docker did not publish the restored network.")
+            raise ValueError("The runtime did not publish the restored network.")
     check_network(op, state, key, ident, retained)
     op[key] = ident
     record(OP, op)
@@ -1022,10 +1027,10 @@ def rollback(op):
                 if publishing:
                     check_network(op, owner, "candidate_network", ident, None if foreign else op.get("source_network"))
                 elif ident is not None and ident != op.get("source_network"):
-                    raise ValueError("The original Docker network changed. Keep it for inspection.")
+                    raise ValueError("The original database network changed. Keep it for inspection.")
             quiet(owner, clean=False)
             if publishing and foreign and ident is not None:
-                s.run("docker", "network", "rm", ident)
+                s.run(*runtime.command(owner, "network", "rm", ident))
         for key, dst in (("data", s.DATA), ("config", s.ETC)):
             if key in op.get("trees", {}):
                 tree_switch(op, key, dst, undo=True)
@@ -1109,9 +1114,10 @@ def restore_checked(op, dest, state, meta, source):
         op["candidate"] = state
         record(staged/"config/inventory.json", state)
         for image in state.get("images", {}).values():
-            if s.inspect("image", image, "{{.Id}}") is None:
+            ref = runtime.image(state, image)
+            if runtime.inspect(state, "image", ref) is None:
                 made(op, "image", image)
-                s.run("docker", "pull", image)
+                s.run(*runtime.command(state, "pull", ref))
         if not s.exists(s.OPT/"releases"/meta["release"]):
             made(op, "release", meta["release"])
         s.release(meta["release"], source=source, select=False)
@@ -1126,10 +1132,10 @@ def restore_checked(op, dest, state, meta, source):
                     op["source_network"] = ident
                     record(OP, op)
                 elif ident is not None and ident != op["source_network"]:
-                    raise ValueError("The original Docker network changed. Keep it for inspection.")
+                    raise ValueError("The original database network changed. Keep it for inspection.")
             quiet(current)
             if not agent and current["install_id"] != state["install_id"] and ident is not None:
-                s.run("docker", "network", "rm", ident)
+                s.run(*runtime.command(current, "network", "rm", ident))
         op["phase"] = "trees"
         record(OP, op)
     if op["phase"] == "trees":
@@ -1180,9 +1186,8 @@ def abandon(op):
     # The original trees are in place. The private staging holds keys and stores: it goes first.
     clean_work(op)
     for kind, name in reversed(op.get("made", [])):
-        if kind == "image" and s.inspect("image", name, "{{.Id}}") is not None and not subprocess.check_output(
-                ["docker", "ps", "-aq", "--filter", "ancestor="+name]).strip():
-            s.run("docker", "image", "rm", name, stdout=subprocess.DEVNULL)
+        if kind == "image":
+            inventory.remove_image(op["candidate"], name)
         elif kind == "release":
             path = s.OPT/"releases"/inventory.build_id(name)
             if s.exists(path) and not (s.CURRENT.is_symlink() and s.CURRENT.readlink() == path):
@@ -1203,6 +1208,8 @@ def abandon(op):
 
 def restore_resources(op):
     original, candidate = op["original"], op["candidate"]
+    if candidate.get("role") != "agent":
+        runtime.choose(candidate)
     phase = op["phase"]
     if phase == "stage" and s.installed_state() != original:
         raise ValueError("The live inventory changed during restore staging. Keep both copies for inspection.")
@@ -1262,7 +1269,7 @@ def restore_resources(op):
     before_network = step.startswith("rollback-") or step in ("stage", "switch", "trees")
     owner = original if before_network else candidate
     objects = inventory.docker_objects(owner) if owner else []
-    groups = {*candidate["units"], *("docker-"+ident+".scope" for kind, ident in objects if kind == "container")}
+    groups = {*candidate["units"], *(runtime.scope(owner, ident) for kind, ident in objects if kind == "container")}
     events = s.SLICE_GROUP/"cgroup.events"
     if events.exists() and "populated 1" in events.read_text().splitlines():
         if (s.SLICE_GROUP/"cgroup.procs").read_text().strip() or any(
@@ -1275,12 +1282,12 @@ def restore_resources(op):
         check_network(op, original, "returned_network", ident, op.get("source_network"))
     elif before_network:
         if "source_network" in op and ident is not None and ident != op["source_network"]:
-            raise ValueError("The original Docker network changed. Keep it for inspection.")
+            raise ValueError("The original database network changed. Keep it for inspection.")
     else:
         retained = op.get("source_network") if original and original["install_id"] == candidate["install_id"] else None
         check_network(op, candidate, "candidate_network", ident, retained)
         if ident is None and phase not in ("network", "rollback"):
-            raise ValueError("The candidate Docker network is missing. Check the interrupted restore.")
+            raise ValueError("The candidate database network is missing. Check the interrupted restore.")
 
 
 def restore(dest, replace, supplied=None, expected=None):
@@ -1355,13 +1362,13 @@ def restore(dest, replace, supplied=None, expected=None):
             if not agent:
                 settings = state["settings"]
                 gw = s.listener(settings.get("gateway_listen", "127.0.0.1:7443"), settings.get("gateway_name","127.0.0.1"), "gateway")
-                s.preflight(False, s.listener(settings["otlp_listen"], settings["otlp_name"], "otlp"), gw)
+                s.preflight(False, s.listener(settings["otlp_listen"], settings["otlp_name"], "otlp"), gw, state)
                 if any(subprocess.run(["getent", db, "infrensic"], stdout=subprocess.DEVNULL).returncode == 0
                        for db in ("passwd", "group")):
                     raise ValueError("The service account or group already exists outside this installation.")
                 for kind, name in [("network",state["network"]), *(("container",n) for n in state["containers"])]:
-                    if s.inspect(kind,name,"{{.Id}}") is not None:
-                        raise ValueError(f"Docker {kind} {name} exists outside an install inventory.")
+                    if runtime.inspect(state, kind, name) is not None:
+                        raise ValueError(f"{kind.capitalize()} {name} exists outside an install inventory.")
         loss = ("This replaces the agent identity and observations spooled since the backup." if agent else
                 f"All writes and acknowledgements after published K {meta['published_k']} will be lost.")
         print(f"Restoring {meta['release']} from {meta['created']}. {loss}", flush=True)
@@ -1376,7 +1383,7 @@ def restore(dest, replace, supplied=None, expected=None):
                 ownership = previous["ownership"]
             else:
                 introduced = set(current["pulled_images"] if current else [])
-                introduced.update(image for image in state["images"].values() if s.inspect("image", image, "{{.Id}}") is None)
+                introduced.update(image for image in state["images"].values() if runtime.inspect(state, "image", runtime.image(state, image)) is None)
                 ownership = dict(pulled_images=sorted(introduced.intersection(state["images"].values())),
                                  created_config_dir=current["created_config_dir"] if current else not Path(state["owner_dir"]).parent.exists())
             op["ownership"] = ownership

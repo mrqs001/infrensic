@@ -225,10 +225,12 @@ fn html_reads_any_kind() {
 fn a_drawer_panel_is_held_to_what_its_type_reads() {
     let project = project_at("lab/targets/app/orchard.project.json");
     let doc = json_of("lab/tests/replay/drawer.dashboard.json");
-    let p = &doc["panels"][13];
+    let index = doc["panels"].as_array().unwrap().iter().position(|p| p["id"] == "request").unwrap();
+    let p = &doc["panels"][index];
     assert!(p["type"] == "trace" && p["drawer"] == true, "{p}");
-    let problems = refused(&set(&doc, "/panels/13/queries/0", json!({ "id": "trace", "kind": "traces", "order": "duration", "limit": 5 })), &project);
-    assert!(problems.iter().any(|p| p.at == "/panels/13/queries/0/kind" && p.why == "a trace panel reads trace queries, not traces"), "{problems:?}");
+    let query = format!("/panels/{index}/queries/0");
+    let problems = refused(&set(&doc, &query, json!({ "id": "trace", "kind": "traces", "order": "duration", "limit": 5 })), &project);
+    assert!(problems.iter().any(|p| p.at == format!("{query}/kind") && p.why == "a trace panel reads trace queries, not traces"), "{problems:?}");
 }
 
 #[test]

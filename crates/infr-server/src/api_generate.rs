@@ -50,7 +50,7 @@ async fn generated<S: Store + Registry>(State(api): State<Arc<Api<S>>>, Path(nam
         Ok(w) => w,
         Err(r) => return r,
     };
-    let evidence = crate::generate::read::evidence(&*api, &name, from, to, k).await;
+    let evidence = crate::generate::read::evidence(&api, &headers, None, &name, from, to, k).await;
     // The document is of the version the evidence was read by.
     let project = if evidence.project_version == version || evidence.project_version == 0 {
         project

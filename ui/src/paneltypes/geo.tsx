@@ -41,6 +41,7 @@ const LAT = "attr.geo.location.lat";
 const LON = "attr.geo.location.lon";
 /** Places listed beside the map. */
 const TOP = 5;
+const regions = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -251,7 +252,7 @@ function placesOf(snapshot: Snapshot, o: GeoOptions, known: World | null): Read 
         continue;
       }
       const drawn = known === null || known.outlines.has(iso);
-      if (add({ key: iso, name: known?.names.get(iso) ?? iso, count: value, at: drawn ? { iso } : null }) && !drawn) outline += 1;
+      if (add({ key: iso, name: known?.names.get(iso) ?? (/^[A-Z]{2}$/.test(iso) ? regions.of(iso) : undefined) ?? iso, count: value, at: drawn ? { iso } : null }) && !drawn) outline += 1;
     } else {
       const name = line.labels[CITY] ?? "";
       const [lat, lon] = [Number.parseFloat(line.labels[LAT] ?? ""), Number.parseFloat(line.labels[LON] ?? "")];
@@ -321,7 +322,7 @@ function Geo({ snapshot, options: given, drew }: RenderProps) {
         right: 2,
         top: 2,
         bottom: 2,
-        itemStyle: { areaColor: SURFACE.land, borderColor: SURFACE.panel, borderWidth: 0.6 },
+        itemStyle: { areaColor: SURFACE.land, borderColor: SURFACE.track, borderWidth: 0.7 },
         emphasis: { disabled: true },
         select: { disabled: true },
         regions: countries.map((p) => ({ name: (p.at as { iso: string }).iso, itemStyle: { areaColor: PEOPLE_RAMP[step(p.count, least, most)] } })),

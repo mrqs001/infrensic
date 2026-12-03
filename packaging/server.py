@@ -32,7 +32,9 @@ BIN = CURRENT / "bin"
 CLI = Path("/usr/local/bin/infr")
 UNITS = Path("/etc/systemd/system")
 INVENTORY = ETC / "inventory.json"
-STAGE = Path(__file__).parent
+STAGE = Path(__file__).resolve().parent
+sys.path.insert(0, str(STAGE))
+import runtime
 SERVICES = ("infrensic-clickhouse", "infrensic-postgres", "infrensic-server", "infrensic-agent")
 LABEL = "org.infrensic.install"
 SLICE_GROUP = Path("/sys/fs/cgroup/infrensic.slice")
@@ -147,7 +149,7 @@ def listener(address, name, role):
     return str(ip), port
 
 
-def preflight(fresh, otlp, gateway):
+def preflight(fresh, otlp, gateway, state):
     distro = platform.freedesktop_os_release()
     if (distro.get("ID"), distro.get("VERSION_ID"), platform.machine()) != ("ubuntu", "24.04", "x86_64"):
         fail("Use the x86-64 Ubuntu 24.04 release on an x86-64 Ubuntu 24.04 host.")
@@ -156,13 +158,12 @@ def preflight(fresh, otlp, gateway):
     controllers = Path("/sys/fs/cgroup/cgroup.controllers")
     if not controllers.exists() or not {"memory", "cpu"} <= set(controllers.read_text().split()):
         fail("Enable unified cgroup v2 with CPU and memory controllers, then reboot.")
-    if not shutil.which("docker"):
-        fail("Docker is missing. Run sudo apt-get update and sudo apt-get install docker.io, then rerun the install.")
-    driver = subprocess.run(["docker", "info", "-f", "{{.CgroupDriver}} {{.CgroupVersion}}"], capture_output=True, text=True)
-    if driver.returncode:
-        fail("Start the local Docker engine with sudo systemctl enable --now docker.")
-    if driver.stdout.strip() != "systemd 2":
-        fail("Configure the local Docker daemon to use the systemd cgroup driver on cgroup v2.")
+    engine = runtime.choose(state)
+    if engine == "docker":
+        driver = subprocess.check_output(runtime.command({"runtime": engine}, "info", "-f",
+                                         "{{.CgroupDriver}} {{.CgroupVersion}}"), text=True)
+        if driver.strip() != "systemd 2":
+            fail("Configure the local Docker daemon to use the systemd cgroup driver on cgroup v2.")
     if fresh:
         kib = int(re.search(r"^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text(), re.M)[1])
         if kib < 5 * 1024**2:
@@ -171,6 +172,7 @@ def preflight(fresh, otlp, gateway):
             fail("Free at least 64 GiB on the filesystem for /var/lib/infrensic before installing.")
         for address in [("127.0.0.1", n) for n in (7480, 15432, 19124)] + [otlp, gateway]:
             probe_bind(address)
+    return engine
 
 
 def probe_bind(address):
@@ -181,15 +183,6 @@ def probe_bind(address):
     except OSError as error:
         fail(f"Cannot bind {host}:{port}: {error.strerror}. Check the address and its listener with ss -ltn.")
 
-
-
-def inspect(kind, name, fmt):
-    result = subprocess.run(["docker", kind, "inspect", "-f", fmt, name], capture_output=True, text=True)
-    if result.returncode == 0:
-        return result.stdout.strip()
-    if "no such" in result.stderr.lower() or "not found" in result.stderr.lower():
-        return None
-    fail(f"Cannot establish whether Docker {kind} {name} exists.")
 
 
 def image_pins():
@@ -276,11 +269,11 @@ def check_units(role, state, removal=None):
         inventory.files(state, releases)
         objects = inventory.docker_objects(state)
         if removal and removal != "units" and (objects or any(exists(UNITS/name) for name in names)):
-            fail("A unit or Docker object appeared after its removal. Check its ownership before continuing.")
+            fail("A unit or container runtime object appeared after its removal. Check its ownership before continuing.")
     else:
         names = ["infrensic.slice", *(n + ".service" for n in (SERVICES[3:] if role == "agent" else SERVICES))]
         installed, objects = False, []
-    occupants = {"docker-" + ident + ".scope" for kind, ident in objects if kind == "container"}
+    occupants = {runtime.scope(state, ident) for kind, ident in objects if kind == "container"}
     for name in names:
         path = UNITS / name
         present = exists(path)
@@ -336,14 +329,23 @@ def without_bootstrap(name, args, initialised):
     return kept
 
 
-def shed_bootstrap():
-    """A database process that initialised its directory still carries the first password.
-    Start it again, now initialised, so that nothing running holds it."""
-    cid = checked(ETC / (SERVICES[1] + ".cid")).decode().strip() if exists(ETC / (SERVICES[1] + ".cid")) else SERVICES[1]
-    env = inspect("container", cid, "{{json .Config.Env}}")
-    if env is not None and BOOTSTRAP in env and (DATA / "postgres/PG_VERSION").is_file():
-        run("systemctl", "restart", SERVICES[1])
-        if BOOTSTRAP in (inspect("container", SERVICES[1], "{{json .Config.Env}}") or ""):
+def shed_bootstrap(state):
+    """Restart an initialised postmaster that still has its first password file."""
+    name = SERVICES[1]
+    cidfile = ETC / (name + ".cid")
+    cid = checked(cidfile).decode().strip() if exists(cidfile) else name
+
+    def has_bootstrap(ref):
+        obj = runtime.inspect(state, "container", ref)
+        if obj is None:
+            return False
+        if runtime.labels(obj, "container").get(LABEL) != state["install_id"]:
+            fail(f"Check the installation label of {name} before restarting.")
+        return any(BOOTSTRAP in env for env in obj["Config"]["Env"])
+
+    if has_bootstrap(cid) and (DATA / "postgres/PG_VERSION").is_file():
+        run("systemctl", "restart", name)
+        if has_bootstrap(name):
             fail("PostgreSQL still runs with its first password file. Check infrensic-postgres before continuing.")
 
 
@@ -354,17 +356,15 @@ def database_container(action, name, args):
         fail(f"The inventory does not own database container {name}.")
     cidfile = ETC / (name + ".cid")
     if action == "stop-container" or exists(cidfile):
-        cid = checked(cidfile).decode().strip()
-        if not re.fullmatch("[0-9a-f]{64}", cid):
-            fail(f"Invalid container ID in {cidfile}. Check the running database before stopping.")
-        label = inspect("container", cid, '{{index .Config.Labels "' + LABEL + '"}}')
-        if label is not None:
-            if label != state["install_id"]:
+        cid = runtime.previous_id(state, name, cidfile, checked)
+        obj = runtime.inspect(state, "container", cid) if cid else None
+        if obj is not None:
+            if runtime.labels(obj, "container").get(LABEL) != state["install_id"]:
                 fail(f"Container {cid} does not have the installed database label.")
             if action != "stop-container":
                 fail(f"The previously recorded container {cid} still exists. Check it before restarting.")
-            run("docker", "stop", "--time", "60", cid)
-        cidfile.unlink()
+            runtime.stop(state, cid)
+        cidfile.unlink(missing_ok=True)
         sync_dir(ETC)
         if action == "stop-container":
             return
@@ -372,32 +372,32 @@ def database_container(action, name, args):
     objects = inventory.docker_objects(state)
     networks = [ident for kind, ident in objects if kind == "network"]
     if len(networks) != 1:
-        fail("The installed Docker network is missing. Recover it before starting the database.")
+        fail("The installed database network is missing. Recover it before starting the database.")
     # Each systemd service has a single start job and its own private cidfile.
-    os.execvp("docker", ["docker", "run", "--rm", "--cidfile", str(cidfile), "--name", name,
-                        "--network", networks[0], "--label", LABEL + "=" + state["install_id"],
-                        "--cgroup-parent", "infrensic.slice", *args])
+    runtime.start(state, name, cidfile, networks[0], LABEL + "=" + state["install_id"], args)
 
 
-def initial_inventory(settings, owner, images):
+def initial_inventory(settings, owner, images, engine):
+    state = {"runtime": engine}
+    units = sorted(u.name for u in (STAGE / "units").iterdir() if u.is_file())
     login = Path(owner.pw_dir) / ".config/infrensic"
-    paths = [ETC, DATA, OPT, RUN, CLI, login, *(UNITS / u.name for u in (STAGE / "units").iterdir())]
+    paths = [ETC, DATA, OPT, RUN, CLI, login, *(UNITS / name for name in units)]
     for path in paths:
         if exists(path):
             fail(f"{path} already exists outside an install inventory. Move it aside before installing.")
     if subprocess.run(["getent", "passwd", "infrensic"], stdout=subprocess.DEVNULL).returncode == 0 or subprocess.run(["getent", "group", "infrensic"], stdout=subprocess.DEVNULL).returncode == 0:
         fail("The infrensic account or group already exists outside an install inventory.")
     for kind, name in [("network", "infrensic"), *(("container", n) for n in SERVICES[:2])]:
-        if inspect(kind, name, "{{.Id}}") is not None:
-            fail(f"Docker {kind} {name} already exists outside an install inventory.")
-    state = dict(settings=settings, install_id=secrets.token_hex(16), identity_version=1, complete=False,
+        if runtime.inspect(state, kind, name) is not None:
+            fail(f"{kind.capitalize()} {name} already exists outside an install inventory.")
+    state = dict(runtime=engine, settings=settings, install_id=secrets.token_hex(16), identity_version=1, complete=False,
                  account="infrensic", group="infrensic", project=settings["project"], sender=settings["project"],
                  named_admin="console", network="infrensic", containers=list(SERVICES[:2]),
-                 images=images, pulled_images=[i for i in images.values() if inspect("image", i, "{{.Id}}") is None],
+                 images=images, pulled_images=[i for i in images.values() if runtime.inspect(state, "image", runtime.image(state, i)) is None],
                  owned_trees=list(map(str, [ETC, DATA, OPT, RUN])), paths=[str(CLI), "/run/infrensic-install.lock"],
                  owner_dir=str(login), owner_files=[str(login / filename) for filename in ("infr.toml", "console.token")],
                  release_manifest=str(CURRENT / "SHA256SUMS"), data_budget_bytes=64 * 1024**3,
-                 created_config_dir=not exists(login.parent), units=sorted(u.name for u in (STAGE / "units").iterdir()),
+                 created_config_dir=not exists(login.parent), units=units,
                  enabled_units=[f"multi-user.target.wants/{name}.service" for name in SERVICES])
     # Publish the inventory together with its directory. From here on a retry knows what it owns.
     with tempfile.TemporaryDirectory(dir=ETC.parent) as tmp:
@@ -495,16 +495,16 @@ def first_login(service, owner):
 
 def stores(state, images, changing):
     for image in images.values():
-        if inspect("image", image, "{{.Id}}") is None:
-            run("docker", "pull", image)
+        ref = runtime.image(state, image)
+        if runtime.inspect(state, "image", ref) is None:
+            run(*runtime.command(state, "pull", ref))
     label = state["install_id"]
     for kind, name in [("network", "infrensic"), *(("container", n) for n in SERVICES[:2])]:
-        labels = ".Labels" if kind == "network" else ".Config.Labels"
-        observed = inspect(kind, name, '{{index ' + labels + ' "' + LABEL + '"}}')
-        if observed is not None and observed != label:
-            fail(f"Docker {kind} {name} belongs to another installation.")
-        if kind == "network" and observed is None:
-            run("docker", "network", "create", "--driver", "bridge", "--label", LABEL + "=" + label, name)
+        obj = runtime.inspect(state, kind, name)
+        if obj is not None and runtime.labels(obj, kind).get(LABEL) != label:
+            fail(f"{kind.capitalize()} {name} belongs to another installation.")
+        if kind == "network" and obj is None:
+            run(*runtime.command(state, "network", "create", "--driver", "bridge", "--label", LABEL + "=" + label, name))
     # Numeric owners of the locked images (clickhouse and postgres respectively).
     directory(DATA / "clickhouse", 0o700, 101, 101)
     directory(DATA / "postgres", 0o700, 70, 70)
@@ -522,6 +522,7 @@ def stores(state, images, changing):
 
 
 def write_environment(state, images, changing):
+    images = {repo: runtime.image(state, pin) for repo, pin in images.items()}
     label = state["install_id"]
     settings = state["settings"]
     write(ETC / "install.env", f"CLICKHOUSE_IMAGE={images['clickhouse/clickhouse-server']}\n"
@@ -538,10 +539,12 @@ def enable(*names):
     run("systemctl", "start", *names)
 
 
-def postgres_role():
+def postgres_role(state):
+    import doctor
     # Use the local peer-authenticated administrator. The application owns only its database.
-    psql = ["docker", "exec", "-i", "-u", "postgres", SERVICES[1], "psql", "-XqAt",
-            "--set=ON_ERROR_STOP=1", "-d", "infrensic"]
+    cid = doctor.database_container("postgres")["Id"]
+    psql = runtime.command(state, "exec", "-i", "-u", "postgres", cid, "psql", "-XqAt",
+            "--set=ON_ERROR_STOP=1", "-d", "infrensic")
     if subprocess.check_output(psql, input=b"SELECT 1 FROM pg_roles WHERE rolname='infrensic';").strip() == b"1":
         return
     password = checked(CREDS / "postgres")
@@ -708,13 +711,13 @@ def main():
     listen, name, otlp = endpoints["otlp"]
     if gw[1] == otlp[1]:
         fail("Choose different ports for the agent gateway and the OTLP listener.")
-    preflight(fresh, otlp, gw)
+    engine = preflight(fresh, otlp, gw, None if fresh else state)
     settings = dict(build=build, owner=owner.pw_name, owner_uid=owner.pw_uid, home=owner.pw_dir,
                     otlp_listen=listen, otlp_name=name, project=project,
                     gateway_listen=gateway, gateway_name=gateway_name, gateway_ip=gw[0])
     images = image_pins()
     if fresh:
-        state = initial_inventory(settings, owner, images)
+        state = initial_inventory(settings, owner, images, engine)
     if any(state["settings"].get(k) != settings[k] for k in ("owner", "owner_uid", "home", "build", "project")):
         fail("The install inventory has a different release, owner, project or listener. Rerun with its original settings.")
     if state["complete"]:
@@ -749,16 +752,17 @@ def main():
         first_login(service, owner)
     stores(state, images, changing=False)
     changed = False
-    for unit in (CURRENT / "units").iterdir():
-        dest = UNITS / unit.name
+    for unit_name in state["units"]:
+        unit = runtime.unit_file(CURRENT, state, unit_name)
+        dest = UNITS / unit_name
         changed |= not exists(dest)
         write(dest, unit.read_bytes(), 0o644)
     if changed or not state["complete"]:
         run("systemctl", "daemon-reload")
     enable(*SERVICES[:2])
     if not state["complete"]:
-        postgres_role()
-    shed_bootstrap()
+        postgres_role(state)
+    shed_bootstrap(state)
     if changing:
         change_listeners(state, settings, service)
     else:
@@ -872,7 +876,6 @@ def locked_dispatch(role):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(STAGE))
     import agent
     import lifecycle
     try:

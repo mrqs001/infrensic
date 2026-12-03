@@ -2,42 +2,43 @@
   "panels": [
     {
       "grid": {
-        "h": 4,
-        "w": 12,
+        "h": 8,
+        "w": 24,
         "x": 0,
         "y": 0
       },
-      "id": "lines",
+      "id": "routes",
       "options": {
-        "figure": {
-          "label": "over the range",
-          "per_second": true,
-          "unit": "lines/s",
-          "value": {
-            "field": "count",
-            "query": "lines"
-          }
-        }
+        "limit": 6,
+        "tone": "traffic"
       },
       "queries": [
         {
           "agg": [
             "count"
           ],
-          "id": "lines",
+          "by": [
+            "attr.route"
+          ],
+          "id": "by-route",
           "kind": "log-stats",
-          "part": "web"
+          "limit": 20,
+          "part": "web",
+          "sort": "count:desc",
+          "where": [
+            "attr.route?"
+          ]
         }
       ],
-      "title": "Lines a second",
-      "type": "stat"
+      "title": "Most used routes",
+      "type": "bars"
     },
     {
       "grid": {
-        "h": 4,
+        "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 0
+        "x": 0,
+        "y": 8
       },
       "id": "latency",
       "options": {
@@ -86,10 +87,10 @@
     },
     {
       "grid": {
-        "h": 5,
+        "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 4
+        "x": 12,
+        "y": 8
       },
       "id": "slowest",
       "options": {
@@ -125,36 +126,35 @@
     },
     {
       "grid": {
-        "h": 5,
-        "w": 12,
-        "x": 12,
-        "y": 4
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 16
       },
-      "id": "routes",
+      "id": "lines",
       "options": {
-        "limit": 6,
-        "tone": "traffic"
+        "figure": {
+          "label": "over the range",
+          "per_second": true,
+          "unit": "lines/s",
+          "value": {
+            "field": "count",
+            "query": "lines"
+          }
+        }
       },
       "queries": [
         {
           "agg": [
             "count"
           ],
-          "by": [
-            "attr.route"
-          ],
-          "id": "by-route",
+          "id": "lines",
           "kind": "log-stats",
-          "limit": 20,
-          "part": "web",
-          "sort": "count:desc",
-          "where": [
-            "attr.route?"
-          ]
+          "part": "web"
         }
       ],
-      "title": "Most used routes",
-      "type": "bars"
+      "title": "Lines a second",
+      "type": "stat"
     }
   ],
   "project": "logs-only",

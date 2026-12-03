@@ -20,6 +20,8 @@ import time
 from urllib.parse import urlencode
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import runtime
 sys.path.insert(0, str(HERE / "collector"))
 import check as mirror
 from files import read_at
@@ -86,15 +88,18 @@ def database_container(short):
     state = json.loads(checked_file(ETC, "inventory.json", 0, 0o600))
     unit = "infrensic-" + short
     main = int(unit_value(unit, "MainPID"))
-    obj, = json.loads(output("docker", "container", "inspect", unit))
+    obj = runtime.inspect(state, "container", unit)
+    if obj is None:
+        raise ValueError(f"Check the missing database container {unit}.")
     ident = obj["Id"]
     image = "postgres" if short == "postgres" else "clickhouse/clickhouse-server"
     if (main <= 0 or not re.fullmatch("[0-9a-f]{64}", ident)
-            or not Path(f"/proc/{main}/exe").samefile("/usr/bin/docker")
-            or obj["Config"]["Labels"].get("org.infrensic.install") != state["install_id"]
-            or obj["Config"]["Image"] != state["images"][image]
+            or not Path(f"/proc/{main}/exe").samefile(runtime.prefix(runtime.recorded(state))[0])
+            or runtime.labels(obj, "container").get("org.infrensic.install") != state["install_id"]
+            or not runtime.pinned(state, obj, state["images"][image])
             or not obj["State"]["Running"] or obj["HostConfig"]["CgroupParent"] != "infrensic.slice"):
         raise ValueError(f"Check the PID, image and installation label of {unit}.")
+    obj["runtime"] = runtime.recorded(state)
     return obj
 
 
@@ -122,9 +127,21 @@ def owns_connection(proc, sock):
     return False
 
 
+def database_group(database):
+    pid = int(database["State"]["Pid"])
+    group = (Path("/proc")/str(pid)/"cgroup").read_text().strip()
+    scope = "/infrensic.slice/" + runtime.scope(database, database["Id"])
+    if not group.startswith("0::"):
+        raise PermissionError("The database PID is outside the installed cgroup.")
+    path = Path(group[3:])
+    if not path.is_relative_to(scope):
+        raise PermissionError("The database PID is outside the installed cgroup.")
+    return Path("/sys/fs/cgroup") / path.relative_to("/")
+
+
 def identify_peer(sock, database=None):
     if database:
-        group = Path("/sys/fs/cgroup/infrensic.slice") / ("docker-" + database["Id"] + ".scope")
+        group = database_group(database)
         processes = [Path("/proc")/str(int(pid)) for pid in (group/"cgroup.procs").read_text().split()]
         processes = [p for p in processes if (p/"exe").readlink().name == "clickhouse"]
     else:
@@ -138,7 +155,7 @@ def identify_peer(sock, database=None):
         for proc in processes:
             if owns_connection(proc, sock):
                 if database:
-                    if (proc/"cgroup").read_text().strip() == "0::/infrensic.slice/" + group.name:
+                    if (proc/"cgroup").read_text().strip() == "0::/" + str(group.relative_to("/sys/fs/cgroup")):
                         return
                 elif unit_value("infrensic-server.service", "MainPID") == str(pid):
                     return
@@ -169,8 +186,8 @@ def sql(query):
     # The socket authenticates the image's postgres UID. Run the query with
     # application privileges. No password crosses the container boundary.
     obj = database_container("postgres")
-    return output("docker", "exec", "-i", "-u", "postgres", obj["Id"], "psql", "-XqAt",
-                  "-v", "ON_ERROR_STOP=1", "-h", "/var/run/postgresql", "-d", "infrensic",
+    return output(*runtime.command(obj, "exec", "-i", "-u", "postgres", obj["Id"], "psql", "-XqAt",
+                  "-v", "ON_ERROR_STOP=1", "-h", "/var/run/postgresql", "-d", "infrensic"),
                   data=b"SET ROLE infrensic;\n" + query.encode() + b"\n")
 
 
@@ -253,9 +270,11 @@ def limits(report, short):
     name = "infrensic-" + short
     expected_mem, expected_cpu = {"agent": (256 << 20, .25), "server": (2 * GIB, 1),
                                   "clickhouse": (2 * GIB, 2), "postgres": (512 << 20, 1)}[short]
-    pid = (output("docker", "inspect", "-f", "{{.State.Pid}}", name) if short in ("postgres", "clickhouse")
-           else unit_value(name, "MainPID"))
-    group = Path("/sys/fs/cgroup") / (Path("/proc") / str(int(pid)) / "cgroup").read_text().split("0::")[1].strip().lstrip("/")
+    if short in ("postgres", "clickhouse"):
+        group = database_group(database_container(short))
+    else:
+        pid = unit_value(name, "MainPID")
+        group = Path("/sys/fs/cgroup") / (Path("/proc") / str(int(pid)) / "cgroup").read_text().split("0::")[1].strip().lstrip("/")
     quota, period = (group / "cpu.max").read_text().split()
     cpu = "unlimited" if quota == "max" else float(quota) / int(period)
     mem = (group / "memory.max").read_text().strip()

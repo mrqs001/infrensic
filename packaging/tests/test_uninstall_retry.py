@@ -23,7 +23,9 @@ class Interrupted(Exception):
 
 
 class UninstallTests(unittest.TestCase):
-    def install(self, stack, root, changed=lambda step: None):
+    def install(self, stack, root, changed=lambda step: None, engine="docker"):
+        stack.enter_context(patch.object(s.runtime, "require"))
+        prefix = s.runtime.prefix(engine)
         for key, rel in dict(ETC="etc/infrensic", DATA="var/lib/infrensic", RUN="run/infrensic", SERVER="var/lib/infrensic/server",
                              AGENT="var/lib/infrensic/agent", OPT="opt/infrensic", CURRENT="opt/infrensic/current",
                              UNITS="system", CLI="bin/infr", SLICE_GROUP="cgroup/infrensic.slice").items():
@@ -55,6 +57,8 @@ class UninstallTests(unittest.TestCase):
                      images=images, pulled_images=[images["postgres"]], created_config_dir=True, owner_dir=str(login), owner_files=[str(login/n) for n in ("infr.toml","console.token")],
                      units=units, enabled_units=enabled, owned_trees=list(map(str, (s.ETC,s.DATA,s.OPT,s.RUN))),
                      paths=[str(s.CLI), "/run/infrensic-install.lock"], release_manifest=str(s.CURRENT/"SHA256SUMS"))
+        if engine == "podman":
+            state["runtime"] = engine
         login.mkdir(parents=True)
         s.SERVER.mkdir()
         (login/"console.token").write_text("fixture")
@@ -67,9 +71,10 @@ class UninstallTests(unittest.TestCase):
             path.chmod(0o600)
         manifest = []
         for name in units:
-            source = release/"units"/name
+            source = s.runtime.unit_file(release, state, name)
+            source.parent.mkdir(exist_ok=True)
             source.write_text("our "+name)
-            manifest.append(hashlib.sha256(source.read_bytes()).hexdigest()+"  ./units/"+name)
+            manifest.append(hashlib.sha256(source.read_bytes()).hexdigest()+"  ./"+str(source.relative_to(release)))
             (s.UNITS/name).write_bytes(source.read_bytes())
         (release/"SHA256SUMS").write_text("\n".join(manifest)+"\n")
         for name in enabled:
@@ -84,10 +89,16 @@ class UninstallTests(unittest.TestCase):
             objects[name] = dict(Id="id-"+name, Config=dict(Image=images[repo], Labels=labels),
                                  Mounts=[dict(Type="bind", Source=str(s.DATA/name.removeprefix("infrensic-")))])
 
-        pulled = set(state["pulled_images"])
+        if engine == "podman":
+            objects["infrensic"] = dict(id="net", labels=labels)
+            for name in s.SERVICES[:2]:
+                objects[name]["Image"] = "test"
+        pulled = {s.runtime.image(state, pin) for pin in state["pulled_images"]}
         real_run = subprocess.run
         def run(args, **kw):
             code, out, err = 0, "", ""
+            if list(args[:len(prefix)]) == prefix:
+                args = list(args[len(prefix):])
             if args[:2] == ["systemctl","show"]:
                 unit = args[-1]
                 fragment = str(s.UNITS/unit) if unit in loaded else ""
@@ -95,21 +106,23 @@ class UninstallTests(unittest.TestCase):
                        f"FragmentPath={fragment}\nDropInPaths=\nNeedDaemonReload={'yes' if fragment and not Path(fragment).exists() else 'no'}\n")
             elif args[:1] == ["getent"]:
                 code = 0 if args[2] in (accounts if args[1] == "passwd" else groups) else 2
-            elif args[:3] == ["docker", "image", "inspect"]:
-                code, out, err = (0, "sha256:test", "") if args[-1] in pulled else (1, "", "No such image")
-            elif args[:3] == ("docker", "image", "rm"):
+            elif args[:2] == ["image", "inspect"]:
+                code, out, err = (0, json.dumps([dict(Id="test", Labels=labels)]), "") if args[-1] in pulled or "clickhouse" in args[-1] else (1, "", "No such image")
+            elif args[:2] == ["image", "rm"]:
                 pulled.remove(args[-1])
                 changed("image")
             elif args[0] == "/usr/bin/python3":
                 real_run(args, **kw)
                 changed("login")
+            elif "exists" in args:
+                code = 1
             elif "inspect" in args:
                 if args[-1] in objects:
-                    out = json.dumps([objects[args[-1]]]).encode()
+                    out = json.dumps([objects[args[-1]]])
                 else:
-                    code, err = 1, b"No such object"
-            elif args[:1] == ("docker",) and args[2:3] == ("rm",):
-                name, = [name for name, obj in objects.items() if obj["Id"] == args[3]]
+                    code, err = 1, "No such object"
+            elif args[1:2] == ["rm"]:
+                name, = [name for name, obj in objects.items() if obj.get("Id", obj.get("id")) == args[2]]
                 del objects[name]
                 changed(("remove", name))
             elif list(args) == ["systemctl", "daemon-reload"]:
@@ -122,13 +135,13 @@ class UninstallTests(unittest.TestCase):
                 changed("groupdel")
             elif args[:2] == ("systemctl", "stop"):
                 changed(("stop", args[-1]))
-            elif list(args) != ["docker","info"]:
+            else:
                 raise AssertionError(args)
             return subprocess.CompletedProcess(args, code, out, err)
         stack.enter_context(patch.object(subprocess, "run", side_effect=run))
         def fragment(args, **kw):
-            if args[:2] == ["docker", "ps"]:
-                return b""
+            if args[:len(prefix)+1] == [*prefix, "ps"]:
+                return "" if kw.get("text") else b""
             unit = args[-1] if args[-1].endswith(".slice") else args[-1]+".service"
             return str(s.UNITS/unit) if unit in loaded else ""
         stack.enter_context(patch.object(subprocess, "check_output", side_effect=fragment))
@@ -137,14 +150,14 @@ class UninstallTests(unittest.TestCase):
         return release, accounts, groups, lock
 
     def test_removal_retries_through_dispatch_after_each_step(self):
-        for purge in (False, True):
-            with self.subTest(purge=purge), tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+        for engine, purge in ((e, p) for e in ("docker", "podman") for p in (False, True)):
+            with self.subTest(engine=engine, purge=purge), tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
                 cuts = set()
                 def interrupt(step):
                     if step in wanted and step not in cuts:
                         cuts.add(step)
                         raise Interrupted
-                release, accounts, groups, lock = self.install(stack, Path(tmp), interrupt)
+                release, accounts, groups, lock = self.install(stack, Path(tmp), interrupt, engine)
                 wanted = {s.CLI, s.CURRENT, s.OPT, s.OPT/"releases", release, s.RUN, inventory.removal_file(),
                           *s.UNITS.rglob("*.service"), s.UNITS/"infrensic.slice",
                           *(("stop", name) for name in (*s.SERVICES, "infrensic.slice")),

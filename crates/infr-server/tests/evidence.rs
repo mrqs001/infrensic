@@ -162,7 +162,7 @@ async fn shop_evidence<S: Store + Registry>(store: Arc<S>, tenant: &str, memory:
     assert_eq!(api.state, None, "a source has no state on the map");
     assert_eq!(api.counters.len(), 1, "a counter with no route label is not an HTTP counter: {:?}", api.counters);
     let c = &api.counters[0];
-    assert_eq!((c.name.as_str(), c.route_key.as_str(), c.status_key.as_str()), ("http_server_requests_total", "http.route", "http.response.status_code"));
+    assert_eq!((c.name.as_str(), c.route_key.as_deref(), c.status_key.as_deref()), ("http_server_requests_total", Some("http.route"), Some("http.response.status_code")));
     assert_eq!(c.routes, ["/api/orders", "/healthz", "/metrics"], "the outsider's /admin is not the shop's");
     assert_eq!(c.health_routes, ["/healthz", "/metrics"]);
     assert!(near(c.increase, 16.0), "8 + 5 + 3, and not the outsider's 50: {c:?}");
@@ -189,7 +189,7 @@ async fn shop_evidence<S: Store + Registry>(store: Arc<S>, tenant: &str, memory:
     assert_eq!(worker.counters.len(), 1, "a client's requests are not the part's: {worker:?}");
     assert_eq!(worker.logs.as_ref().map(|l| (l.lines, l.duration_field.clone())), Some((3, None)), "{worker:?}");
     assert!(worker.counters[0].idle() && near(worker.counters[0].increase, 4.0), "{worker:?}");
-    assert_eq!((worker.counters[0].route_key.as_str(), worker.counters[0].status_key.as_str()), ("route", "status_code"));
+    assert_eq!((worker.counters[0].route_key.as_deref(), worker.counters[0].status_key.as_deref()), (Some("route"), Some("status_code")));
     assert_eq!(worker.spans, Some(SpansSeen { traces: 9 }));
     assert!(worker.spans.as_ref().unwrap().idle() && worker.idle(), "9 traces, 3 lines and 4 requests are idle: {worker:?}");
     // A part with no counterpart reads nothing by itself.
@@ -354,7 +354,7 @@ async fn whose<S: Store + Registry>(store: Arc<S>, tenant: &str) {
         assert_eq!(web.logs.as_ref().map(|l| l.lines), Some(lines), "{}'s own lines, not the other's nor the outsider's: {web:?}", e.project);
         assert_eq!(web.counters.len(), 1, "{web:?}");
         assert!(near(web.counters[0].increase, requests) && web.counters[0].routes == [route], "{}: {web:?}", e.project);
-        assert_eq!(web.counters[0].status_key, "code");
+        assert_eq!(web.counters[0].status_key.as_deref(), Some("code"));
         // The shared source is read by each project that takes it from any sender: 2 lines, idle.
         let pg = part(e, "pg");
         assert_eq!(pg.logs.as_ref().map(|l| l.lines), Some(2), "{}: {pg:?}", e.project);

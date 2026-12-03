@@ -47,9 +47,10 @@ fn text(doc: &Value) -> String {
 }
 
 /// The cases that make a document, and the case whose document each is given as `kept`.
-const MADE: [(&str, Option<&str>); 9] = [
+const MADE: [(&str, Option<&str>); 10] = [
     ("orchard-hour", None),
     ("standin", None),
+    ("mixed", None),
     ("counter-only", None),
     ("histogram-only", None),
     ("logs-only", None),
@@ -176,7 +177,7 @@ fn the_kept_hour_gives_orchards_twelve_landing_panels_by_measure_and_slowest_req
     let doc = made("orchard-hour");
     let hand = example("orchard.dashboard.json");
     let mut wanted = id_set(&hand);
-    wanted.insert("slowest-requests".into());
+    wanted.extend(["slowest-requests", "log-rates"].map(String::from));
     // Drawer panels show the request each row opens and the lines for each part.
     wanted.extend(["request", "backend-lines", "frontend-lines", "importer-lines"].map(String::from));
     assert_eq!(id_set(&doc), wanted);
@@ -1026,9 +1027,9 @@ fn idle_evidence_makes_no_panel() {
     // An edge to a part the project does not have is not drawn.
     e.edges = vec![EdgeSeen { from_part: "web".into(), to_part: "elsewhere".into(), connections: 12 }];
     assert!(!id_set(&landing(&e, &project("logs-only"), None).unwrap()).contains("flow"));
-    // An edge under 10 connections is idle, and draws nothing.
+    // An edge without a connection draws nothing.
     let mut e = evidence("standin");
-    e.edges = vec![EdgeSeen { from_part: "web".into(), to_part: "store".into(), connections: 9 }];
+    e.edges = vec![EdgeSeen { from_part: "web".into(), to_part: "store".into(), connections: 0 }];
     assert_eq!(panel(&landing(&e, &project("standin"), None).unwrap(), "flow")["options"].get("edges"), None);
 }
 
@@ -1062,20 +1063,19 @@ fn the_layout_fills_every_row() {
             y += h;
         }
     }
-    // Panel heights: the drawing 6 for up to 4 parts, the figures 4, the plots 5, the rest 6;
-    // a row holding p95 by route is 6, for its legend of six routes.
+    // The full landing shares the available height across its chart rows.
     let doc = made("orchard-hour");
     let h = |id: &str| panel(&doc, id)["grid"]["h"].as_u64().unwrap();
-    assert_eq!([h("flow"), h("requests"), h("answered"), h("route-latency"), h("slowest"), h("places")], [10, 4, 6, 6, 5, 6], "the drawing's three serving parts stand one under another");
+    assert_eq!([h("flow"), h("requests"), h("answered"), h("route-latency"), h("slowest"), h("places")], [10, 9, 9, 9, 9, 9], "the drawing's three serving parts stand one under another");
     assert_eq!(made("standin")["panels"][0]["grid"]["h"], 8, "five parts");
     let doc = made("counter-only");
-    assert_eq!(panel(&doc, "answered")["grid"]["h"], 5, "no line named by its labels");
+    assert_eq!(panel(&doc, "answered")["grid"]["h"], 8, "no line named by its labels");
     // Bars of three routes are 4 high, and a row of them alone is too.
     let mut e = evidence("counter-only");
     e.parts[0].logs = None;
     let doc = landing(&e, &project("counter-only"), None).unwrap();
     assert_eq!((panel(&doc, "routes")["options"]["limit"].as_u64(), panel(&doc, "routes")["queries"][0]["fn"].as_str()), (Some(3), Some("rate")), "the counter's routes, less health");
-    assert_eq!(panel(&doc, "routes")["grid"]["h"], 5, "beside time series, the row is theirs");
+    assert_eq!(panel(&doc, "routes")["grid"]["h"], 8, "beside time series, the row is theirs");
 }
 
 #[test]
@@ -1117,4 +1117,47 @@ fn the_drawing_is_placed_edge_to_edge_by_who_calls_whom() {
     let at = |part: &str| panel(&doc, "flow")["options"]["parts"].as_array().unwrap().iter().find(|p| p["part"] == part).map(|p| (p["x"].as_u64().unwrap(), p["y"].as_u64().unwrap())).unwrap();
     assert_eq!(at("landing").0, at("curated").0);
     assert!(at("landing").1 < at("curated").1 && at("store").0 < at("landing").0 && at("landing").0 < at("output").0);
+}
+
+#[test]
+fn one_connection_is_drawn_and_route_rates_have_units() {
+    let mut e = evidence("standin");
+    e.edges = vec![EdgeSeen { from_part: "web".into(), to_part: "store".into(), connections: 1 }];
+    let doc = landing(&e, &project("standin"), None).unwrap();
+    assert!(edges_of(&doc).iter().any(|(a,b,_)| a == "web" && b == "store"));
+    let mut e = evidence("counter-only");
+    e.parts[0].logs = None;
+    let doc = landing(&e, &project("counter-only"), None).unwrap();
+    assert_eq!(panel(&doc, "routes")["options"]["unit"], "req/s");
+}
+
+#[test]
+fn traffic_and_latency_each_fill_one_row() {
+    let doc = made("orchard-hour");
+    for ids in [["requests", "answered", "routes"], ["latency", "route-latency", "slowest"]] {
+        assert!(ids.iter().all(|id| panel(&doc,id)["grid"]["y"] == panel(&doc,ids[0])["grid"]["y"]), "{ids:?}");
+    }
+}
+
+#[test]
+fn regenerating_a_drawing_uses_the_current_connections() {
+    let mut e = evidence("standin");
+    e.probing = true;
+    let project = project("standin");
+    let previous = landing(&e, &project, None).unwrap();
+    assert!(edges_of(&previous).iter().any(|(a, b, _)| a == "web" && b == "store"));
+    e.edges = vec![EdgeSeen { from_part: "store".into(), to_part: "web".into(), connections: 1 }];
+    let now = landing(&e, &project, Some(&previous)).unwrap();
+    assert!(edges_of(&now).iter().any(|(a, b, _)| a == "store" && b == "web"));
+    assert!(!edges_of(&now).iter().any(|(a, b, _)| a == "web" && b == "store"));
+}
+
+#[test]
+fn the_shortest_preset_reaches_the_first_sample_from_v() {
+    let mut e = evidence("logs-only");
+    for (minutes, range) in [(0,"15m"), (15,"15m"), (20,"1h"), (60,"1h"), (61,"6h"), (361,"24h")] {
+        e.from_ns = e.to_ns - 86_400_000_000_000;
+        e.first_ns = Some(e.to_ns - minutes * 60_000_000_000u64);
+        assert_eq!(landing(&e, &project("logs-only"), None).unwrap()["time"]["default"], range);
+    }
 }

@@ -10,7 +10,7 @@ import { MINUTE, SECOND, Status, open, serve, violations, type Answerer } from "
 // ranked as the server ranked them, and wear a state only over a threshold.
 test.use({ timezoneId: "UTC" });
 
-const SERIES = ["#3987e5", "#8a9a10", "#a8449f", "#008300", "#2a9fd6"];
+const SERIES = ["#3b9eff", "#a3e635", "#e879f9", "#22d3ee", "#fb923c"];
 const DASHES = [null, "8 4", "1 4", "10 3 2 3", "4 3"];
 const FINE = "#3ee0c4";
 const SLOW = "#ffb84d";
@@ -348,7 +348,7 @@ test("a slot follows its series, and is given back", async ({ page, context }) =
   expect(await violations(page)).toEqual([]);
 });
 
-test("past five lines, the rest are listed, and long names stay inside", async ({ page, context }) => {
+test("past five lines, others sum the remaining rates and route names stay whole in the table", async ({ page, context }) => {
   const route = (j: number) => `/r${j}/${"a-very-long-route-name-".repeat(9)}`.slice(0, 200);
   const doc = dashboard("standin", "Routes", [
     lines("forty", { x: 0, y: 0, w: 12, h: 6 }, [{ id: "q", kind: "app-series", name: "forty_total", fn: "rate", by: ["label.route"] }]),
@@ -361,25 +361,16 @@ test("past five lines, the rest are listed, and long names stay inside", async (
   await open(page, heldAt());
   await expect(page.locator("[data-panel][data-drawn=yes]")).toHaveCount(2);
   const height = 6 * 30 + 5 * 12;
-  // The five highest over the range are drawn.
-  await expect(legend(page, "forty").locator(".name")).toHaveText([35, 36, 37, 38, 39].map(route));
-  await expect(chart(page, "forty").locator(".legend .more")).toHaveText("35 more, listed beside the chart");
-  const rest = chart(page, "forty").locator(".rest li[data-line]");
-  await expect(rest).toHaveCount(35);
-  await expect(rest.first()).toHaveText(`${route(34)} 35.0/s`);
-  await expect(chart(page, "ninety").locator(".rest li[data-line]")).toHaveCount(50);
-  await expect(chart(page, "ninety").locator(".rest .beyond")).toHaveText("and 35 more, in the table");
-  // A drawn line's name wraps to two lines and is cut there; a listed one is cut with an ellipsis.
-  // Each is whole on focus.
-  const drawnName = legend(page, "forty").first().locator(".name");
-  expect(await drawnName.evaluate((e) => [getComputedStyle(e).webkitLineClamp, e.scrollHeight > e.clientHeight + 1])).toEqual(["2", true]);
-  await drawnName.locator("xpath=..").focus();
-  await expect.poll(() => drawnName.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true);
-  const listedName = rest.nth(3).locator(".name");
-  expect(await listedName.evaluate((e) => [getComputedStyle(e).textOverflow, e.scrollWidth > e.clientWidth])).toEqual(["ellipsis", true]);
-  await listedName.locator("xpath=..").focus();
-  await expect.poll(() => listedName.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
-  await expect(listedName).toBeVisible();
+  const names = legend(page, "forty").locator(".name");
+  await expect(names).toHaveCount(6);
+  for (const [i,j] of [35,36,37,38,39].entries()) {
+    await expect(names.nth(i)).toHaveAttribute("title", route(j));
+    expect((await names.nth(i).innerText()).length).toBeLessThan(32);
+  }
+  await expect(legend(page,"forty").last()).toContainText("Others");
+  await expect(legend(page,"forty").last().locator(".value")).toHaveText("630.0/s");
+  await chart(page,"forty").getByRole("button",{name:"Table"}).click();
+  await expect(chart(page,"forty").getByRole("columnheader",{name:route(0),exact:true})).toBeVisible();
   for (const id of ["forty", "ninety"]) expect((await panel(page, id).boundingBox())!.height).toBeCloseTo(height, 0);
   expect(await violations(page)).toEqual([]);
 });
@@ -601,7 +592,7 @@ test("a stacked total needs every series", async ({ page, context }) => {
   await serve(context, api);
   await open(page, heldAt());
   await expect(panel(page, "stack")).toHaveAttribute("data-drawn", "yes");
-  await expect(legend(page, "stack")).toHaveCount(5);
+  await expect(legend(page, "stack")).toHaveCount(6);
   await expect(chart(page, "stack").locator(".legend .total")).toHaveText("total 28.0/s");
   await chart(page, "stack").locator(".chart-plot").focus();
   await page.keyboard.press("ArrowRight");
@@ -915,4 +906,19 @@ test("a threshold or an end of the axis past 2^53, or a whole number written 6.0
   await expect(panel(page, "routes").locator(".bar").first()).toHaveAttribute("data-state", "fine");
   await expect(chart(page, "rate")).toHaveAttribute("data-y-max", "9007199254740992");
   expect(await violations(page)).toEqual([]);
+});
+
+test("sparse route percentiles show their last observed time and group by highest latency", async ({ page, context }) => {
+  const name = "http_request_duration_seconds";
+  const doc = dashboard("standin", "Latency", [lines("p95", { x: 0, y: 0, w: 12, h: 8 },
+    [{ id: "p95", kind: "app-series", name, fn: "quantile", q: 0.95, by: ["label.route"] }], { unit: "ms" })]);
+  const { api } = landing(doc, byName({ [name]: (url) => seriesAnswer(url,
+    Array.from({ length: 8 }, (_, j) => ({ labels: { "label.route": "/r" + j }, value: (i) => j === 0 || i > 230 ? null : 10 * j }))) }));
+  await serve(context, api);
+  await open(page, heldAt({ v: T }));
+  const items = legend(page, "p95");
+  await expect(items).toHaveCount(6);
+  await expect(items.last()).toContainText("Others (highest)");
+  await expect(items.last().locator(".value")).toHaveText(/20 ms at \d\d:\d\d/);
+  await expect(items.first().locator(".value")).toHaveText(/30 ms at \d\d:\d\d/);
 });
